@@ -6,7 +6,13 @@
       "**/.*",
       "**/node_modules/**",
       "firestore.rules",
-      "firestore.indexes.json"
+      "firestore.indexes.json",
+      "scripts/**",
+      "index.backup.*.html",
+      "**/*.backup.*",
+      "Cadastro Catequese*.xlsx",
+      "Crismandos*.csv",
+      "Lista Assinatura*"
     ],
     "rewrites": [
       {

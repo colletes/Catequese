@@ -1028,11 +1028,17 @@
         }
       }
 
-      // 3. Base Oficial de Catequistas 2026
-      const catSource = window.SEED_CATEQUISTAS_2026 || window.CATEQUISTAS_OFICIAL || [];
+      // 3. Base Oficial de Catequistas (respeitando status do ano pastoral ativo)
+      const catSource = (typeof window.getCatequistasRegistrationData === 'function' ? window.getCatequistasRegistrationData() : null)
+        || window.SEED_CATEQUISTAS_2026
+        || window.CATEQUISTAS_OFICIAL
+        || [];
       if (Array.isArray(catSource)) {
         catSource.forEach(c => {
-          if (c.email && c.status !== 'afastado') {
+          const afastado = (typeof window.isCatequistaAfastado === 'function')
+            ? window.isCatequistaAfastado(c)
+            : (c.status === 'afastado' || c.ativo === false);
+          if (c.email && !afastado) {
             const label = c.nomeCompleto || c.nome || c.email.split('@')[0];
             const etapa = c.etapaPrincipal || c.turma || 'Catequista';
             add(`${label} (${etapa})`, c.email, 'catequista');
