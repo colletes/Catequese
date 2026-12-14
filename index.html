@@ -13038,6 +13038,10 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         const camila = list.find(c => c.id === 'cat-2026-camila' || normCatString(c.nomeCompleto).startsWith('camila'));
         if (camila) return camila;
       }
+      if (clean === 'ana jullia' || clean === 'ana julia' || clean === 'anna jullia' || clean === 'anna julia') {
+        const annaJulia = list.find(c => c.id === 'cat-2027-anna-julia-freires' || normCatString(c.nomeCompleto).includes('anna julia'));
+        if (annaJulia) return annaJulia;
+      }
 
       // 3. Sistema de Pontuação (Scoring) para desambiguação estrita (evita que substring match como 'Silene' caia em 'Rosilene')
       const qWords = clean.split(/\s+/).filter(Boolean);
@@ -15366,7 +15370,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       "isDefault": false,
       "title": "Catequese Paroquial • 2027",
       "subtitle": "Organograma Geral das Etapas, Turmas e Salas de Encontro",
-      "updatedAt": "2026-12-14T23:10:00.000Z",
+      "updatedAt": "2026-12-14T23:16:00.000Z",
       "generalCoord": {
             "coord": "Lorena",
             "vice": "Andrés"
@@ -15384,7 +15388,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-pre-1",
                               "turma": "Turma 01",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Ana Jullia e Eliane Bonasser",
+                              "catechists": "Anna Júlia e Eliane Bonasser",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala São Mateus (Sala 11 - Salão Par.)",
@@ -15928,7 +15932,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
             // Higienização / Migração Oficial 2027 (Ajustes da Coordenação — 14/12/2026)
             // Só aplica se o cache local for mais antigo que o marco oficial desta migração, preservando edições futuras
-            const MIG_2027_EPOCH = '2026-12-14T23:10:00.000Z';
+            const MIG_2027_EPOCH = '2026-12-14T23:16:00.000Z';
             if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_EPOCH)) {
               parsed['org-2027'].updatedAt = MIG_2027_EPOCH;
               // 1. Etapa 1 IVC Ano A (5 turmas vindas de Eucaristia I, exceto Patrícia Guimarães)
