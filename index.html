@@ -13059,21 +13059,17 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
         let score = 0;
 
-        // Primeiro nome exatamente igual à busca completa
-        if (cWords[0] === clean || apelido === clean || conhecido === clean) {
+        // Primeiro nome exatamente igual à busca completa (apenas para busca de 1 palavra)
+        if (qWords.length === 1 && (cWords[0] === clean || apelido === clean || conhecido === clean)) {
           score += 500;
-        } else if (cWords.includes(clean)) {
-          // Qualquer palavra do nome completo exatamente igual à busca
+        } else if (qWords.length === 1 && cWords.includes(clean)) {
+          // Qualquer palavra do nome completo exatamente igual à busca (apenas 1 palavra)
           score += 400;
         } else {
-          // Todas as palavras da busca batem com início de palavras do catequista
-          const allWordsMatch = qWords.every(qw => cWords.some(cw => cw.startsWith(qw)) || apelido.startsWith(qw));
+          // Para buscas com 2+ palavras (ou prefixo): TODAS as palavras precisam bater (sem chute por apenas 1º nome)
+          const allWordsMatch = qWords.every(qw => cWords.some(cw => cw.startsWith(qw)) || apelido.split(/\s+/).some(aw => aw.startsWith(qw)));
           if (allWordsMatch) {
             score += 300;
-          } else {
-            // Correspondência parcial por prefixo de palavras
-            const matchingWords = qWords.filter(qw => cWords.some(cw => cw.startsWith(qw)));
-            score += matchingWords.length * 50;
           }
         }
 
@@ -13087,18 +13083,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           }
         }
 
-        // Substring interna em alguma palavra (ex: 'silene' em 'rosilene') - pontuação mínima de fallback
-        if (score === 0 && cWords.some(w => w.includes(clean))) {
-          score = 10;
-        }
-
         if (score > bestScore) {
           bestScore = score;
           bestCat = c;
         }
       });
 
-      return bestScore > 0 ? bestCat : null;
+      return bestScore >= 300 ? bestCat : null;
     }
 
     function formatCatechistChips(nameString, stageName, explicitIds = []) {
@@ -13130,14 +13121,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         }).join(' ');
       }
 
-      // 2. Fallback para registros legados sem IDs explícitos
+      // 2. Fallback para registros sem IDs explícitos: sempre exibe exatamente o nome gravado na turma
       if (!nameString) return '—';
       const parts = nameString.split(/ e |, | e\/ou /).map(s => s.trim()).filter(Boolean);
       return parts.map(n => {
         const cat = findCatequistaByName(n, stageName);
         if (cat) {
-          const displayName = getCatequistaDisplayName(cat) || n;
-          return renderChipBtn(cat, displayName);
+          return renderChipBtn(cat, n);
         }
         return `<span class="font-medium text-slate-800 mr-1">${n}</span>`;
       }).join(' ');
