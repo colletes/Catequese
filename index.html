@@ -13104,33 +13104,41 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         return `<button onclick="openCatequistaModal('${cat.id}')" class="inline-flex items-center gap-1 font-semibold text-slate-900 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 px-2 py-0.5 rounded-md text-xs border border-slate-200 transition mr-1 mb-1" title="Ver dados pessoais e WhatsApp de ${cat.nomeCompleto}"><span>👤</span><span>${displayName}</span><span class="text-emerald-600 text-[10px]">💬</span></button>`;
       };
 
-      // 1. Se possuímos array de IDs explícitos, vincula DIRETAMENTE e IMUTAVELMENTE pelo ID
+      // Fonte única de verdade: sempre renderiza exatamente os nomes gravados na turma (nameString),
+      // usando explicitIds (quando coerentes com o nome) ou findCatequistaByName estrito apenas para vínculo clicável/status.
+      if (nameString && String(nameString).trim()) {
+        const parts = String(nameString).split(/ e |, | e\/ou /).map(s => s.trim()).filter(Boolean);
+        return parts.map((n, idx) => {
+          let cat = null;
+          if (Array.isArray(explicitIds) && explicitIds.length === parts.length && explicitIds[idx]) {
+            const byId = allCats.find(c => c.id === explicitIds[idx]);
+            if (byId && (isNameMatchCatequista(n, byId) || normCatString(getCatequistaDisplayName(byId)) === normCatString(n))) {
+              cat = byId;
+            }
+          }
+          if (!cat) {
+            cat = findCatequistaByName(n, stageName);
+          }
+          if (cat) {
+            return renderChipBtn(cat, n);
+          }
+          return `<span class="font-medium text-slate-800 mr-1">${n}</span>`;
+        }).join(' ');
+      }
+
+      // Fallback apenas quando a turma não tiver texto em catechists, mas possuir explicitIds
       if (Array.isArray(explicitIds) && explicitIds.length > 0) {
         return explicitIds.map(catId => {
-          const cat = allCats.find(c => c.id === catId);
+          const cat = allCats.find(c => c.id === catId) || findCatequistaByName(catId, stageName);
           if (cat) {
             const displayName = getCatequistaDisplayName(cat) || cat.nomeCompleto;
             return renderChipBtn(cat, displayName);
-          }
-          const fallbackCat = findCatequistaByName(catId, stageName);
-          if (fallbackCat) {
-            const displayName = getCatequistaDisplayName(fallbackCat) || fallbackCat.nomeCompleto;
-            return renderChipBtn(fallbackCat, displayName);
           }
           return `<span class="font-medium text-slate-800 mr-1">${catId}</span>`;
         }).join(' ');
       }
 
-      // 2. Fallback para registros sem IDs explícitos: sempre exibe exatamente o nome gravado na turma
-      if (!nameString) return '—';
-      const parts = nameString.split(/ e |, | e\/ou /).map(s => s.trim()).filter(Boolean);
-      return parts.map(n => {
-        const cat = findCatequistaByName(n, stageName);
-        if (cat) {
-          return renderChipBtn(cat, n);
-        }
-        return `<span class="font-medium text-slate-800 mr-1">${n}</span>`;
-      }).join(' ');
+      return '—';
     }
 
     // =========================================================================
@@ -30463,7 +30471,15 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       if (badge) badge.textContent = `${currentAlunosTurma} • ${getDisplayStageName(currentAlunosEtapa)}`;
       if (room) room.textContent = info ? `${info.room} • ${info.hall}` : '';
       if (details) {
-        details.innerHTML = info ? `Catequistas: <strong>${info.catechists}</strong>${info.auxiliares ? ` <em class="text-xs text-slate-500">(Aux: ${info.auxiliares.join(', ')})</em>` : ''} • Horário: <strong>${info.dayTime}</strong>` : '';
+        if (!info) {
+          details.innerHTML = '';
+        } else {
+          const catsHtml = formatCatechistChips(info.catechists, info.stage, info.catechistIds);
+          const auxHtml = (Array.isArray(info.auxiliares) && info.auxiliares.length > 0)
+            ? ` <span class="text-xs text-slate-500 ml-1">(Aux: ${formatCatechistChips(info.auxiliares.join(', '), info.stage, info.auxiliaresIds)})</span>`
+            : '';
+          details.innerHTML = `<span class="inline-flex items-center flex-wrap gap-1"><span>Catequistas:</span> ${catsHtml}${auxHtml} <span class="mx-1">•</span> <span>Horário: <strong>${info.dayTime}</strong></span></span>`;
+        }
       }
     }
 
