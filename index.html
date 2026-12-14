@@ -15351,7 +15351,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       "isDefault": false,
       "title": "Catequese Paroquial • 2027",
       "subtitle": "Organograma Geral das Etapas, Turmas e Salas de Encontro",
-      "updatedAt": "2026-12-14T22:50:00.000Z",
+      "updatedAt": "2026-12-14T22:57:00.000Z",
       "generalCoord": {
             "coord": "Lorena",
             "vice": "Andrés"
@@ -15361,7 +15361,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   "id": "pre",
                   "name": "Etapa 1 IVC Ano A",
                   "coord": "Priscila Ayres",
-                  "vice": "",
+                  "vice": "Marilian (Coord. Geral da Eucaristia)",
                   "criteria": "7 a 8 anos",
                   "colorTheme": "rose",
                   "turmas": [
@@ -15923,15 +15923,15 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
             // Higienização / Migração Oficial 2027 (Ajustes da Coordenação — 14/12/2026)
             // Só aplica se o cache local for mais antigo que o marco oficial desta migração, preservando edições futuras
-            const MIG_2027_EPOCH = '2026-12-14T22:50:00.000Z';
+            const MIG_2027_EPOCH = '2026-12-14T22:57:00.000Z';
             if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_EPOCH)) {
               parsed['org-2027'].updatedAt = MIG_2027_EPOCH;
-              // 1. Etapa 1 IVC Ano A (ex-Pré Eucaristia): Coord Priscila Ayres, T1 sem Marcella, T3 sem Ana Luísa Chaves
+              // 1. Etapa 1 IVC Ano A (ex-Pré Eucaristia): Coord Priscila Ayres, Vice Marilian, T1 sem Marcella, T3 sem Ana Luísa Chaves
               const preStage = parsed['org-2027'].stages.find(s => s.id === 'pre');
               if (preStage) {
                 preStage.name = 'Etapa 1 IVC Ano A';
                 preStage.coord = 'Priscila Ayres';
-                preStage.vice = '';
+                preStage.vice = 'Marilian (Coord. Geral da Eucaristia)';
                 const t1 = (preStage.turmas || []).find(t => t.id === 't-pre-1' || t.turma === 'Turma 01');
                 if (t1) t1.catechists = 'Beatris Baséggio';
                 const t3 = (preStage.turmas || []).find(t => t.id === 't-pre-3' || t.turma === 'Turma 03');
@@ -16117,6 +16117,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               if (pre28) {
                 pre28.name = 'Etapa 1 IVC Ano A';
                 pre28.coord = 'Priscila Ayres';
+                pre28.vice = 'Marilian (Coord. Geral da Eucaristia)';
                 const t1 = (pre28.turmas || []).find(t => t.id === 't-pre-1' || t.turma === 'Turma 01');
                 if (t1) t1.catechists = 'Beatris Baséggio';
                 const t3 = (pre28.turmas || []).find(t => t.id === 't-pre-3' || t.turma === 'Turma 03');
