@@ -12546,6 +12546,21 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               try { localStorage.setItem('catequese_mig_ajustes2027_v2', '1'); } catch (e) {}
             }
 
+            // Migração única: cancela afastamento da Joyce Ríssia (cat-2026-80) em 2027/2028
+            if (!localStorage.getItem('catequese_mig_joyce2027_v1')) {
+              const jy = parsed.find(x => x.id === 'cat-2026-80');
+              if (jy) {
+                jy.status = 'ativo';
+                jy.ativo = true;
+                jy.statusPorAno = { '2026': 'ativo', '2027': 'ativo', '2028': 'ativo' };
+                jy.motivoAfastamento = '';
+                jy.motivoAfastamentoPorAno = { '2026': '', '2027': '', '2028': '' };
+                jy.updatedAt = '2026-12-14T23:10:00.000Z';
+                changed = true;
+              }
+              try { localStorage.setItem('catequese_mig_joyce2027_v1', '1'); } catch (e) {}
+            }
+
             // Higienização de integridade: desfaz contaminação de nomeConhecido em Aldaléia (cat-2026-96)
             parsed.forEach(p => {
               if (p.id === 'cat-2026-96') {
@@ -15351,7 +15366,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       "isDefault": false,
       "title": "Catequese Paroquial • 2027",
       "subtitle": "Organograma Geral das Etapas, Turmas e Salas de Encontro",
-      "updatedAt": "2026-12-14T22:57:00.000Z",
+      "updatedAt": "2026-12-14T23:10:00.000Z",
       "generalCoord": {
             "coord": "Lorena",
             "vice": "Andrés"
@@ -15368,31 +15383,55 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                         {
                               "id": "t-pre-1",
                               "turma": "Turma 01",
-                              "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Beatris Baséggio",
+                              "dayTime": "Sábado: 08:30 às 10:00",
+                              "catechists": "Ana Jullia e Eliane Bonasser",
                               "auxiliares": [],
                               "semCatequista": false,
-                              "room": "Sala Santa Teresa (Sala 16 - Salão Par.)",
+                              "room": "Sala São Mateus (Sala 11 - Salão Par.)",
                               "hall": "Salão Paroquial"
                         },
                         {
                               "id": "t-pre-2",
                               "turma": "Turma 02",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Sônia e Mariana Cavalcante",
+                              "catechists": "Marilian Sales e Maria Luísa Barbosa",
+                              "coordenadorTurma": "Marilian Sales",
                               "auxiliares": [],
                               "semCatequista": false,
-                              "room": "Sala Santo André (Sala 15 - Salão Par.)",
+                              "room": "Sala São Lucas (Sala 13 - Salão Par.)",
                               "hall": "Salão Paroquial"
                         },
                         {
                               "id": "t-pre-3",
                               "turma": "Turma 03",
                               "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Jullia e Bruna Galvão",
+                              "catechists": "Camilla e Nubia",
                               "auxiliares": [],
                               "semCatequista": false,
-                              "room": "Sala Santo André (Sala 15 - Salão Par.)",
+                              "room": "Sala São Mateus (Sala 11 - Salão Par.)",
+                              "hall": "Salão Paroquial"
+                        },
+                        {
+                              "id": "t-pre-4",
+                              "turma": "Turma 04",
+                              "dayTime": "Sábado: 10:30 às 12:00",
+                              "catechists": "Priscila Ayres e Bruna Neto",
+                              "coordenadorTurma": "Priscila Ayres",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Sala São Lucas (Sala 13 - Salão Par.)",
+                              "hall": "Salão Paroquial"
+                        },
+                        {
+                              "id": "t-pre-5",
+                              "turma": "Turma 05",
+                              "dayTime": "Sábado: 10:30 às 12:00",
+                              "catechists": "Solange",
+                              "auxiliares": [
+                                    "Gabriella"
+                              ],
+                              "semCatequista": false,
+                              "room": "Sala São Marcos (Sala 12 - Salão Par.)",
                               "hall": "Salão Paroquial"
                         }
                   ]
@@ -15409,64 +15448,30 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-euc1-1",
                               "turma": "Turma 01",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Ana Jullia e Eliane Bonasser",
+                              "catechists": "Sônia e Mariana Cavalcante",
                               "auxiliares": [],
                               "semCatequista": false,
-                              "room": "Sala São Mateus (Sala 11 - Salão Par.)",
+                              "room": "Sala Santo André (Sala 15 - Salão Par.)",
                               "hall": "Salão Paroquial"
                         },
                         {
                               "id": "t-euc1-2",
                               "turma": "Turma 02",
-                              "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Marilian Sales e Maria Luísa Barbosa",
-                              "coordenadorTurma": "Marilian Sales",
+                              "dayTime": "Sábado: 10:30 às 12:00",
+                              "catechists": "Ane, Bruna Nogueira e Jullia",
                               "auxiliares": [],
                               "semCatequista": false,
-                              "room": "Sala São Lucas (Sala 13 - Salão Par.)",
+                              "room": "Sala Santo André (Sala 15 - Salão Par.)",
                               "hall": "Salão Paroquial"
                         },
                         {
                               "id": "t-euc1-3",
                               "turma": "Turma 03",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Patrícia Guimarães e Ane",
+                              "catechists": "Patrícia Guimarães e Beatris Baséggio",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala Santa Teresa (Sala 16 - Salão Par.)",
-                              "hall": "Salão Paroquial"
-                        },
-                        {
-                              "id": "t-euc1-4",
-                              "turma": "Turma 04",
-                              "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Camilla e Nubia",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Sala São Mateus (Sala 11 - Salão Par.)",
-                              "hall": "Salão Paroquial"
-                        },
-                        {
-                              "id": "t-euc1-5",
-                              "turma": "Turma 05",
-                              "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Priscila Ayres e Bruna Neto",
-                              "coordenadorTurma": "Priscila Ayres",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Sala São Lucas (Sala 13 - Salão Par.)",
-                              "hall": "Salão Paroquial"
-                        },
-                        {
-                              "id": "t-euc1-6",
-                              "turma": "Turma 06",
-                              "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Solange",
-                              "auxiliares": [
-                                    "Gabriella"
-                              ],
-                              "semCatequista": false,
-                              "room": "Sala São Marcos (Sala 12 - Salão Par.)",
                               "hall": "Salão Paroquial"
                         }
                   ]
@@ -15579,7 +15584,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-euc2-10",
                               "turma": "Turma 10",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Mara e Lanuzia",
+                              "catechists": "Mara, Lanuzia e Mariana Garcia",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala São Rafael (Sala 07 - Centro Cat.)",
@@ -15619,7 +15624,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-per-2",
                               "turma": "Turma 02",
                               "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Bruna Nascimento, Mariana Garcia e Marcella",
+                              "catechists": "Bruna Nascimento e Marcella",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala Carlo Acutis (Sala 08 - Centro Cat.)",
@@ -15659,7 +15664,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-cj-3",
                               "turma": "Turma 03",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Alessandra e Otávio",
+                              "catechists": "Alessandra, Otávio e Jonatan",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala São Miguel (Sala 06 - Centro Cat.)",
@@ -15923,62 +15928,27 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
             // Higienização / Migração Oficial 2027 (Ajustes da Coordenação — 14/12/2026)
             // Só aplica se o cache local for mais antigo que o marco oficial desta migração, preservando edições futuras
-            const MIG_2027_EPOCH = '2026-12-14T22:57:00.000Z';
+            const MIG_2027_EPOCH = '2026-12-14T23:10:00.000Z';
             if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_EPOCH)) {
               parsed['org-2027'].updatedAt = MIG_2027_EPOCH;
-              // 1. Etapa 1 IVC Ano A (ex-Pré Eucaristia): Coord Priscila Ayres, Vice Marilian, T1 sem Marcella, T3 sem Ana Luísa Chaves
+              // 1. Etapa 1 IVC Ano A (5 turmas vindas de Eucaristia I, exceto Patrícia Guimarães)
               const preStage = parsed['org-2027'].stages.find(s => s.id === 'pre');
               if (preStage) {
                 preStage.name = 'Etapa 1 IVC Ano A';
                 preStage.coord = 'Priscila Ayres';
                 preStage.vice = 'Marilian (Coord. Geral da Eucaristia)';
-                const t1 = (preStage.turmas || []).find(t => t.id === 't-pre-1' || t.turma === 'Turma 01');
-                if (t1) t1.catechists = 'Beatris Baséggio';
-                const t3 = (preStage.turmas || []).find(t => t.id === 't-pre-3' || t.turma === 'Turma 03');
-                if (t3) t3.catechists = 'Jullia e Bruna Galvão';
+                preStage.turmas = JSON.parse(JSON.stringify(SEED_ORGANOGRAMAS['org-2027'].stages.find(s => s.id === 'pre').turmas));
               }
 
-              // 2. Eucaristia I: Coord Sônia, T3 Patrícia Guimarães e Ane (Maria Laura afastada 2027+)
+              // 2. Eucaristia I (3 turmas: Sônia/Mariana Cavalcante, Ane/Bruna Nogueira/Jullia, Patrícia Guimarães/Beatris Baséggio)
               const euc1Stage = parsed['org-2027'].stages.find(s => s.id === 'euc1');
-              if (euc1Stage && Array.isArray(euc1Stage.turmas)) {
+              if (euc1Stage) {
                 euc1Stage.coord = 'Sônia';
                 euc1Stage.vice = 'Marilian (Coord. Geral da Eucaristia)';
-                euc1Stage.turmas = euc1Stage.turmas.filter(t => t.id !== 't-euc1-7' && t.turma !== 'Turma 07');
-                const t1 = euc1Stage.turmas.find(t => t.id === 't-euc1-1' || t.turma === 'Turma 01');
-                if (t1) {
-                  t1.catechists = 'Ana Jullia e Eliane Bonasser';
-                  t1.room = 'Sala São Mateus (Sala 11 - Salão Par.)';
-                  t1.hall = 'Salão Paroquial';
-                }
-                const t2 = euc1Stage.turmas.find(t => t.id === 't-euc1-2' || t.turma === 'Turma 02');
-                if (t2) {
-                  t2.catechists = 'Marilian Sales e Maria Luísa Barbosa';
-                  t2.coordenadorTurma = 'Marilian Sales';
-                  t2.room = 'Sala São Lucas (Sala 13 - Salão Par.)';
-                  t2.hall = 'Salão Paroquial';
-                }
-                const t3 = euc1Stage.turmas.find(t => t.id === 't-euc1-3' || t.turma === 'Turma 03');
-                if (t3) {
-                  t3.catechists = 'Patrícia Guimarães e Ane';
-                  t3.auxiliares = [];
-                  t3.room = 'Sala Santa Teresa (Sala 16 - Salão Par.)';
-                  t3.hall = 'Salão Paroquial';
-                }
-                const t4 = euc1Stage.turmas.find(t => t.id === 't-euc1-4' || t.turma === 'Turma 04');
-                if (t4) {
-                  t4.room = 'Sala São Mateus (Sala 11 - Salão Par.)';
-                  t4.hall = 'Salão Paroquial';
-                }
-                const t5 = euc1Stage.turmas.find(t => t.id === 't-euc1-5' || t.turma === 'Turma 05');
-                if (t5) {
-                  t5.catechists = 'Priscila Ayres e Bruna Neto';
-                  t5.coordenadorTurma = 'Priscila Ayres';
-                  t5.room = 'Sala São Lucas (Sala 13 - Salão Par.)';
-                  t5.hall = 'Salão Paroquial';
-                }
+                euc1Stage.turmas = JSON.parse(JSON.stringify(SEED_ORGANOGRAMAS['org-2027'].stages.find(s => s.id === 'euc1').turmas));
               }
 
-              // 3. Eucaristia II: Coord Lanuzia, T1 só Polyana (Ane foi p/ T3 Euc I), T4 Brenda e Joyce
+              // 3. Eucaristia II: Coord Lanuzia, T1 só Polyana, T4 Brenda e Joyce, T10 +Mariana Garcia
               const euc2Stage = parsed['org-2027'].stages.find(s => s.id === 'euc2');
               if (euc2Stage && Array.isArray(euc2Stage.turmas)) {
                 euc2Stage.coord = 'Lanuzia';
@@ -16012,12 +15982,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 }
                 const t10 = euc2Stage.turmas.find(t => t.id === 't-euc2-10' || t.turma === 'Turma 10');
                 if (t10) {
+                  t10.catechists = 'Mara, Lanuzia e Mariana Garcia';
                   t10.room = 'Sala São Rafael (Sala 07 - Centro Cat.)';
                   t10.hall = 'Centro Catequético';
                 }
               }
 
-              // 4. Perseverança: T2 recebe Marcella
+              // 4. Perseverança: T2 Bruna Nascimento e Marcella (Mariana Garcia foi p/ Euc II T10)
               const persevStage = parsed['org-2027'].stages.find(s => s.id === 'persev');
               if (persevStage && Array.isArray(persevStage.turmas)) {
                 const pt1 = persevStage.turmas.find(t => t.id === 't-per-1' || t.turma === 'Turma 01');
@@ -16032,13 +16003,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 if (pt2) {
                   pt2.turma = 'Turma 02';
                   pt2.dayTime = 'Sábado: 10:30 às 12:00';
-                  pt2.catechists = 'Bruna Nascimento, Mariana Garcia e Marcella';
+                  pt2.catechists = 'Bruna Nascimento e Marcella';
                   pt2.room = 'Sala Carlo Acutis (Sala 08 - Centro Cat.)';
                   pt2.hall = 'Centro Catequético';
                 }
               }
 
-              // 5. Crisma Jovem: troca Kéllibe (T7->T5) com Mônica (T5->T7); Davi sai T4 e entra T6 no lugar do Jonatan
+              // 5. Crisma Jovem: T3 +Jonatan; troca Kéllibe (T7->T5) com Mônica (T5->T7); Davi sai T4 e entra T6
               const cjStage = parsed['org-2027'].stages.find(s => s.id === 'cj');
               if (cjStage && Array.isArray(cjStage.turmas)) {
                 const ct2 = cjStage.turmas.find(t => t.id === 't-cj-2' || t.turma === 'Turma 02');
@@ -16048,6 +16019,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 }
                 const ct3 = cjStage.turmas.find(t => t.id === 't-cj-3' || t.turma === 'Turma 03');
                 if (ct3) {
+                  ct3.catechists = 'Alessandra, Otávio e Jonatan';
                   ct3.room = 'Sala São Miguel (Sala 06 - Centro Cat.)';
                   ct3.hall = 'Centro Catequético';
                 }
@@ -16118,10 +16090,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 pre28.name = 'Etapa 1 IVC Ano A';
                 pre28.coord = 'Priscila Ayres';
                 pre28.vice = 'Marilian (Coord. Geral da Eucaristia)';
-                const t1 = (pre28.turmas || []).find(t => t.id === 't-pre-1' || t.turma === 'Turma 01');
-                if (t1) t1.catechists = 'Beatris Baséggio';
-                const t3 = (pre28.turmas || []).find(t => t.id === 't-pre-3' || t.turma === 'Turma 03');
-                if (t3) t3.catechists = 'Jullia e Bruna Galvão';
+                pre28.turmas = JSON.parse(JSON.stringify(SEED_ORGANOGRAMAS['org-2027'].stages.find(s => s.id === 'pre').turmas));
               }
               const euc228 = parsed['org-2028'].stages.find(s => s.id === 'euc2');
               if (euc228 && Array.isArray(euc228.turmas)) {
@@ -16131,10 +16100,12 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               const per28 = parsed['org-2028'].stages.find(s => s.id === 'persev');
               if (per28 && Array.isArray(per28.turmas)) {
                 const pt2 = per28.turmas.find(t => t.id === 't-per-2' || t.turma === 'Turma 02');
-                if (pt2) pt2.catechists = 'Bruna Nascimento, Mariana Garcia e Marcella';
+                if (pt2) pt2.catechists = 'Bruna Nascimento e Marcella';
               }
               const cj28 = parsed['org-2028'].stages.find(s => s.id === 'cj');
               if (cj28 && Array.isArray(cj28.turmas)) {
+                const ct3 = cj28.turmas.find(t => t.id === 't-cj-3' || t.turma === 'Turma 03');
+                if (ct3) ct3.catechists = 'Alessandra, Otávio e Jonatan';
                 const ct4 = cj28.turmas.find(t => t.id === 't-cj-4' || t.turma === 'Turma 04');
                 if (ct4) ct4.catechists = 'Flávia e Tiago Artur';
                 const ct5 = cj28.turmas.find(t => t.id === 't-cj-5' || t.turma === 'Turma 05');
