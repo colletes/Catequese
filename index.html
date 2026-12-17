@@ -16451,10 +16451,10 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           <div class="flex flex-col space-y-2.5" data-stage-id="${stage.id}">
             <!-- Header da Etapa com Botão de Edição de Coordenação -->
             <div class="${colors.bg} border-2 ${colors.borderHeader} rounded-xl p-3 text-center shadow-xs relative group/header hover:shadow-md transition">
-              <div class="flex items-center justify-between gap-1 mb-1.5">
-                <span class="text-[10px] font-extrabold uppercase tracking-wide ${colors.badge} px-2 py-0.5 rounded-md truncate">${stage.name}</span>
+              <div class="flex flex-col items-center gap-1.5 mb-1.5">
+                <span class="w-full text-[10px] font-extrabold uppercase tracking-wide ${colors.badge} px-2 py-1 rounded-md leading-tight whitespace-normal break-words">${stage.name}</span>
                 ${(window.appAuthState && window.ICM_CONFIG && (window.appAuthState.role === window.ICM_CONFIG.ROLES.MASTER_ADMIN || window.appAuthState.role === window.ICM_CONFIG.ROLES.COORD_GERAL)) ? `
-                <button onclick="openEditCoordinatorsModal('${stage.id}')" class="px-2 py-0.5 bg-white hover:bg-amber-100 text-slate-800 hover:text-amber-950 border border-slate-300 hover:border-amber-400 rounded-lg text-[10px] font-bold shadow-2xs transition flex items-center gap-1 shrink-0" title="Editar Coordenador(a) e Vice de ${stage.name}">
+                <button onclick="openEditCoordinatorsModal('${stage.id}')" class="px-2.5 py-0.5 bg-white hover:bg-amber-100 text-slate-800 hover:text-amber-950 border border-slate-300 hover:border-amber-400 rounded-lg text-[10px] font-bold shadow-2xs transition inline-flex items-center justify-center gap-1" title="Editar Coordenador(a) e Vice de ${stage.name}">
                   <span>✏️</span> <span>Coordenação</span>
                 </button>` : ''}
               </div>
