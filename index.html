@@ -396,7 +396,7 @@
         box-shadow: none !important;
       }
       body.printing-organograma-tree #organograma-tree-content {
-        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        grid-template-columns: repeat(var(--org-cols, 6), minmax(0, 1fr)) !important;
         gap: 4px !important;
       }
       body.printing-organograma-tree #organograma-tree-content .field-turma-header {
@@ -2216,9 +2216,9 @@
               <!-- Tronco Vertical Central -->
               <div class="w-0.5 h-6 bg-[#d4a94f]"></div>
 
-              <!-- Barra Horizontal de Conexão das 6 Colunas -->
-              <div class="w-[92%] h-0.5 bg-[#d4a94f] relative">
-                <!-- 6 Pinos Verticais conectores -->
+              <!-- Barra Horizontal de Conexão das Colunas (dinâmica) -->
+              <div id="organograma-tree-connectors" class="w-[92%] h-0.5 bg-[#d4a94f] relative">
+                <!-- Pinos Verticais conectores renderizados dinamicamente por renderOrganogramaTree() -->
                 <div class="absolute -top-0 left-[8.33%] w-0.5 h-4 bg-rose-400"></div>
                 <div class="absolute -top-0 left-[25%] w-0.5 h-4 bg-emerald-400"></div>
                 <div class="absolute -top-0 left-[41.66%] w-0.5 h-4 bg-sky-400"></div>
@@ -2228,7 +2228,7 @@
               </div>
             </div>
 
-            <!-- 2. As 6 Colunas das Etapas (Grid dinâmico) -->
+            <!-- 2. As Colunas das Etapas (Grid dinâmico) -->
             <div id="organograma-tree-content" class="grid grid-cols-6 gap-3 pt-3">
               <!-- Renderizado dinamicamente por renderOrganogramaTree() -->
             </div>
@@ -15368,7 +15368,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       "isDefault": false,
       "title": "Catequese Paroquial • 2027",
       "subtitle": "Organograma Geral das Etapas, Turmas e Salas de Encontro",
-      "updatedAt": "2026-12-14T23:16:00.000Z",
+      "updatedAt": "2026-12-18T16:10:00.000Z",
       "generalCoord": {
             "coord": "Lorena",
             "vice": "Andrés"
@@ -15450,7 +15450,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-euc1-1",
                               "turma": "Turma 01",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Sônia e Mariana Cavalcante",
+                              "catechists": "Patrícia Guimarães e Bruna Nogueira",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala Santo André (Sala 15 - Salão Par.)",
@@ -15460,7 +15460,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-euc1-2",
                               "turma": "Turma 02",
                               "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Ane, Bruna Nogueira e Jullia",
+                              "catechists": "Ane e Mariana Cavalcante",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala Santo André (Sala 15 - Salão Par.)",
@@ -15470,7 +15470,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "id": "t-euc1-3",
                               "turma": "Turma 03",
                               "dayTime": "Sábado: 08:30 às 10:00",
-                              "catechists": "Patrícia Guimarães e Beatris Baséggio",
+                              "catechists": "Sônia, Jullia e Beatris Baséggio",
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala Santa Teresa (Sala 16 - Salão Par.)",
@@ -15606,7 +15606,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "persev",
-                  "name": "Perseverança",
+                  "name": "Etapa 2 - Ano A",
                   "coord": "Amanda",
                   "vice": "",
                   "criteria": "Menores de 13 anos",
@@ -15635,12 +15635,12 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   ]
             },
             {
-                  "id": "cj",
-                  "name": "Crisma Jovem",
+                  "id": "etapa3-jovens",
+                  "name": "Etapa 3 - Ano A (Jovens)",
                   "coord": "Tiago",
                   "vice": "Vinícius Piante",
                   "criteria": "Mínimo: 14 anos",
-                  "colorTheme": "violet",
+                  "colorTheme": "purple",
                   "turmas": [
                         {
                               "id": "t-cj-1",
@@ -15651,16 +15651,6 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "semCatequista": false,
                               "room": "Sala São Marcos (Sala 12 - Salão Par.)",
                               "hall": "Salão Paroquial"
-                        },
-                        {
-                              "id": "t-cj-2",
-                              "turma": "Turma 02",
-                              "dayTime": "Segunda: 20:00 às 21:30",
-                              "catechists": "Lanuzia e Nádia",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Sala São Miguel (Sala 06 - Centro Cat.)",
-                              "hall": "Centro Catequético"
                         },
                         {
                               "id": "t-cj-3",
@@ -15711,6 +15701,26 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "semCatequista": false,
                               "room": "Sala São Mateus (Sala 11 - Salão Par.)",
                               "hall": "Salão Paroquial"
+                        }
+                  ]
+            },
+            {
+                  "id": "cj",
+                  "name": "Crisma Jovem",
+                  "coord": "Tiago",
+                  "vice": "Vinícius Piante",
+                  "criteria": "Mínimo: 14 anos",
+                  "colorTheme": "violet",
+                  "turmas": [
+                        {
+                              "id": "t-cj-2",
+                              "turma": "Turma 02",
+                              "dayTime": "Segunda: 20:00 às 21:30",
+                              "catechists": "Lanuzia e Nádia",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Sala São Miguel (Sala 06 - Centro Cat.)",
+                              "hall": "Centro Catequético"
                         },
                         {
                               "id": "t-cj-8",
@@ -15735,8 +15745,8 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   ]
             },
             {
-                  "id": "ca",
-                  "name": "Crisma Adultos",
+                  "id": "etapa3-adultos",
+                  "name": "Etapa 3 (Adultos)",
                   "coord": "Daniel Marcio Fernandes Andrade",
                   "vice": "",
                   "criteria": "+18 anos",
@@ -15750,37 +15760,6 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Auditório (Centro Catequético)",
-                              "hall": "Centro Catequético"
-                        },
-                        {
-                              "id": "t-ca-2",
-                              "turma": "Turma 02",
-                              "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Marcelo, Patrícia Gomes, Fabio e Ronaldo",
-                              "coordenadorTurma": "Patrícia Gomes",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Auditório (Centro Catequético)",
-                              "hall": "Centro Catequético"
-                        },
-                        {
-                              "id": "t-ca-3",
-                              "turma": "Turma 03",
-                              "dayTime": "Segunda: 20:00 às 22:00",
-                              "catechists": "Natanai e Lorena",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Auditório (Centro Catequético)",
-                              "hall": "Centro Catequético"
-                        },
-                        {
-                              "id": "t-ca-4",
-                              "turma": "Turma 04",
-                              "dayTime": "Segunda: 20:00 às 22:00",
-                              "catechists": "Thiago Malaquias e Hermes",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Sala Protomártires (Sala 01 - Centro Cat.)",
                               "hall": "Centro Catequético"
                         },
                         {
@@ -15811,6 +15790,47 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala São Gabriel (Sala 04 - Centro Cat.)",
+                              "hall": "Centro Catequético"
+                        }
+                  ]
+            },
+            {
+                  "id": "ca",
+                  "name": "Crisma Adultos",
+                  "coord": "Daniel Marcio Fernandes Andrade",
+                  "vice": "",
+                  "criteria": "+18 anos",
+                  "colorTheme": "teal",
+                  "turmas": [
+                        {
+                              "id": "t-ca-2",
+                              "turma": "Turma 02",
+                              "dayTime": "Sábado: 10:30 às 12:00",
+                              "catechists": "Marcelo, Patrícia Gomes, Fabio e Ronaldo",
+                              "coordenadorTurma": "Patrícia Gomes",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Auditório (Centro Catequético)",
+                              "hall": "Centro Catequético"
+                        },
+                        {
+                              "id": "t-ca-3",
+                              "turma": "Turma 03",
+                              "dayTime": "Segunda: 20:00 às 22:00",
+                              "catechists": "Natanai e Lorena",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Auditório (Centro Catequético)",
+                              "hall": "Centro Catequético"
+                        },
+                        {
+                              "id": "t-ca-4",
+                              "turma": "Turma 04",
+                              "dayTime": "Segunda: 20:00 às 22:00",
+                              "catechists": "Thiago Malaquias e Hermes",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Sala Protomártires (Sala 01 - Centro Cat.)",
                               "hall": "Centro Catequético"
                         }
                   ]
@@ -16126,6 +16146,37 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               }
             }
 
+            // Higienização / Migração Oficial 2027 v2 (Ajustes da Coordenação — 18/12/2026):
+            // - Eucaristia I (2027): T1 Patrícia Guimarães e Bruna Nogueira, T2 Ane e Mariana Cavalcante, T3 Sônia, Jullia e Beatris Baséggio
+            // - Perseverança -> Etapa 2 - Ano A (2027/2028)
+            // - Divisão de Crisma Jovem em "Etapa 3 - Ano A (Jovens)" (T1, T3, T4, T5, T6, T7) e "Crisma Jovem" (T2, T8, T9)
+            // - Divisão de Crisma Adultos em "Etapa 3 (Adultos)" (T1, T5, T6, T7) e "Crisma Adultos" (T2, T3, T4)
+            const MIG_2027_EPOCH_V2 = '2026-12-18T16:10:00.000Z';
+            if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_EPOCH_V2)) {
+              parsed['org-2027'].updatedAt = MIG_2027_EPOCH_V2;
+              const seed27Stages = SEED_ORGANOGRAMAS['org-2027'].stages;
+              const existingPre = parsed['org-2027'].stages.find(s => s.id === 'pre');
+              const existingEuc2 = parsed['org-2027'].stages.find(s => s.id === 'euc2');
+              parsed['org-2027'].stages = seed27Stages.map(seedSt => {
+                if (seedSt.id === 'pre' && existingPre) return existingPre;
+                if (seedSt.id === 'euc2' && existingEuc2) return existingEuc2;
+                return JSON.parse(JSON.stringify(seedSt));
+              });
+            }
+            if (parsed['org-2028'] && Array.isArray(parsed['org-2028'].stages) && (!parsed['org-2028'].updatedAt || parsed['org-2028'].updatedAt < MIG_2027_EPOCH_V2)) {
+              parsed['org-2028'].updatedAt = MIG_2027_EPOCH_V2;
+              const seed28Stages = SEED_ORGANOGRAMAS['org-2028'].stages;
+              const existingPre28 = parsed['org-2028'].stages.find(s => s.id === 'pre');
+              const existingEuc128 = parsed['org-2028'].stages.find(s => s.id === 'euc1');
+              const existingEuc228 = parsed['org-2028'].stages.find(s => s.id === 'euc2');
+              parsed['org-2028'].stages = seed28Stages.map(seedSt => {
+                if (seedSt.id === 'pre' && existingPre28) return existingPre28;
+                if (seedSt.id === 'euc1' && existingEuc128) return existingEuc128;
+                if (seedSt.id === 'euc2' && existingEuc228) return existingEuc228;
+                return JSON.parse(JSON.stringify(seedSt));
+              });
+            }
+
             // Garante ordenação consistente das turmas pelo nome em cada etapa
             Object.values(parsed).forEach(orgItem => {
               if (orgItem && Array.isArray(orgItem.stages)) {
@@ -16172,14 +16223,20 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
     function canonicalizeEtapaKey(etapa) {
       if (!etapa) return '';
       if (etapa === 'Etapa 1 IVC Ano A' || etapa === 'Pré-Eucaristia') return 'Pré Eucaristia';
+      if (etapa === 'Etapa 2 - Ano A') return 'Perseverança';
       return etapa;
     }
 
     function getDisplayStageName(etapa, yearOverride) {
       if (!etapa) return '';
       const yr = typeof yearOverride === 'number' ? yearOverride : (typeof getActivePastoralYear === 'function' ? getActivePastoralYear() : 2026);
-      if (yr >= 2027 && (etapa === 'Pré Eucaristia' || etapa === 'Pré-Eucaristia' || etapa === 'Etapa 1 IVC Ano A')) {
-        return 'Etapa 1 IVC Ano A';
+      if (yr >= 2027) {
+        if (etapa === 'Pré Eucaristia' || etapa === 'Pré-Eucaristia' || etapa === 'Etapa 1 IVC Ano A') {
+          return 'Etapa 1 IVC Ano A';
+        }
+        if (etapa === 'Perseverança' || etapa === 'Etapa 2 - Ano A') {
+          return 'Etapa 2 - Ano A';
+        }
       }
       return etapa;
     }
@@ -16188,10 +16245,40 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       const yr = typeof getActivePastoralYear === 'function' ? getActivePastoralYear() : 2026;
       const is2027Plus = yr >= 2027;
       document.querySelectorAll('option[value="Pré Eucaristia"], option[value="Pré-Eucaristia"]').forEach(opt => {
-        if (is2027Plus) {
-          opt.textContent = 'Etapa 1 IVC Ano A';
-        } else {
-          opt.textContent = opt.value;
+        opt.textContent = is2027Plus ? 'Etapa 1 IVC Ano A' : opt.value;
+      });
+      document.querySelectorAll('option[value="Perseverança"]').forEach(opt => {
+        opt.textContent = is2027Plus ? 'Etapa 2 - Ano A' : 'Perseverança';
+      });
+      // Injeta/remove opções dinâmicas das etapas divididas de 2027+ em todos os selects que listam Crisma Jovem / Crisma Adultos
+      document.querySelectorAll('select').forEach(sel => {
+        const optCj = sel.querySelector('option[value="Crisma Jovem"]');
+        const optCa = sel.querySelector('option[value="Crisma Adultos"]');
+        if (optCj) {
+          let optE3J = sel.querySelector('option[value="Etapa 3 - Ano A (Jovens)"]');
+          if (is2027Plus && !optE3J) {
+            optE3J = document.createElement('option');
+            optE3J.value = 'Etapa 3 - Ano A (Jovens)';
+            optE3J.textContent = 'Etapa 3 - Ano A (Jovens)';
+            optE3J.dataset.dynamicStage2027 = '1';
+            sel.insertBefore(optE3J, optCj);
+          } else if (!is2027Plus && optE3J && optE3J.dataset.dynamicStage2027 === '1') {
+            if (sel.value === optE3J.value) sel.value = 'Crisma Jovem';
+            optE3J.remove();
+          }
+        }
+        if (optCa) {
+          let optE3A = sel.querySelector('option[value="Etapa 3 (Adultos)"]');
+          if (is2027Plus && !optE3A) {
+            optE3A = document.createElement('option');
+            optE3A.value = 'Etapa 3 (Adultos)';
+            optE3A.textContent = 'Etapa 3 (Adultos)';
+            optE3A.dataset.dynamicStage2027 = '1';
+            sel.insertBefore(optE3A, optCa);
+          } else if (!is2027Plus && optE3A && optE3A.dataset.dynamicStage2027 === '1') {
+            if (sel.value === optE3A.value) sel.value = 'Crisma Adultos';
+            optE3A.remove();
+          }
         }
       });
     }
@@ -16249,8 +16336,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         'Eucaristia I': 2,
         'Eucaristia II': 3,
         'Perseverança': 4,
-        'Crisma Jovem': 5,
-        'Crisma Adultos': 6
+        'Etapa 2 - Ano A': 4,
+        'Etapa 3 - Ano A (Jovens)': 5,
+        'Crisma Jovem': 6,
+        'Etapa 3 (Adultos)': 7,
+        'Crisma Adultos': 8
       };
       org.stages.forEach(st => {
         if (Array.isArray(st.turmas)) {
@@ -16346,6 +16436,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           textHeader: 'text-rose-900',
           badge: 'text-rose-700 bg-rose-100/80',
           cardBorder: 'border-rose-200 hover:border-rose-400',
+          pin: 'bg-rose-400',
           accent: 'rose'
         },
         emerald: {
@@ -16354,6 +16445,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           textHeader: 'text-emerald-900',
           badge: 'text-emerald-700 bg-emerald-100/80',
           cardBorder: 'border-emerald-200 hover:border-emerald-400',
+          pin: 'bg-emerald-400',
           accent: 'emerald'
         },
         sky: {
@@ -16362,7 +16454,17 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           textHeader: 'text-sky-900',
           badge: 'text-sky-700 bg-sky-100/80',
           cardBorder: 'border-sky-200 hover:border-sky-400',
+          pin: 'bg-sky-400',
           accent: 'sky'
+        },
+        cyan: {
+          bg: 'bg-cyan-50',
+          borderHeader: 'border-cyan-300',
+          textHeader: 'text-cyan-900',
+          badge: 'text-cyan-800 bg-cyan-100/80',
+          cardBorder: 'border-cyan-200 hover:border-cyan-400',
+          pin: 'bg-cyan-400',
+          accent: 'cyan'
         },
         amber: {
           bg: 'bg-amber-50',
@@ -16370,6 +16472,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           textHeader: 'text-amber-900',
           badge: 'text-amber-800 bg-amber-100/80',
           cardBorder: 'border-amber-200 hover:border-amber-400',
+          pin: 'bg-amber-400',
           accent: 'amber'
         },
         purple: {
@@ -16378,7 +16481,17 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           textHeader: 'text-purple-900',
           badge: 'text-purple-900 bg-purple-100/90 border border-purple-200',
           cardBorder: 'border-purple-200 hover:border-purple-400',
+          pin: 'bg-purple-400',
           accent: 'purple'
+        },
+        violet: {
+          bg: 'bg-violet-50',
+          borderHeader: 'border-violet-300',
+          textHeader: 'text-violet-900',
+          badge: 'text-violet-900 bg-violet-100/90 border border-violet-200',
+          cardBorder: 'border-violet-200 hover:border-violet-400',
+          pin: 'bg-violet-400',
+          accent: 'violet'
         },
         indigo: {
           bg: 'bg-indigo-50',
@@ -16386,11 +16499,48 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           textHeader: 'text-indigo-900',
           badge: 'text-indigo-800 bg-indigo-100/80',
           cardBorder: 'border-indigo-200 hover:border-indigo-400',
+          pin: 'bg-indigo-400',
           accent: 'indigo'
+        },
+        teal: {
+          bg: 'bg-teal-50',
+          borderHeader: 'border-teal-300',
+          textHeader: 'text-teal-900',
+          badge: 'text-teal-800 bg-teal-100/80',
+          cardBorder: 'border-teal-200 hover:border-teal-400',
+          pin: 'bg-teal-400',
+          accent: 'teal'
         }
       };
 
-      treeContent.innerHTML = (org.stages || []).map((stage, sIdx) => {
+      const stagesList = org.stages || [];
+      const stageCount = Math.max(1, stagesList.length);
+      treeContent.style.gridTemplateColumns = `repeat(${stageCount}, minmax(0, 1fr))`;
+      treeContent.style.setProperty('--org-cols', String(stageCount));
+
+      const treeContainer = document.getElementById('organograma-tree-container');
+      if (treeContainer) {
+        if (stageCount > 6) {
+          treeContainer.style.minWidth = `${stageCount * 230}px`;
+          treeContainer.style.maxWidth = `${stageCount * 255}px`;
+        } else {
+          treeContainer.style.minWidth = '1420px';
+          treeContainer.style.maxWidth = '1560px';
+        }
+      }
+
+      const connectorsBar = document.getElementById('organograma-tree-connectors');
+      if (connectorsBar) {
+        const spanPct = stageCount > 1 ? ((stageCount - 1) / stageCount) * 100 : 0;
+        connectorsBar.style.width = stageCount > 1 ? `${spanPct.toFixed(2)}%` : '0%';
+        connectorsBar.innerHTML = stagesList.map((st, idx) => {
+          const c = colorMap[st.colorTheme] || colorMap.sky;
+          const posPct = stageCount > 1 ? (idx / (stageCount - 1)) * 100 : 50;
+          return `<div class="absolute -top-0 w-0.5 h-4 ${c.pin || 'bg-slate-400'}" style="left: ${posPct.toFixed(2)}%;"></div>`;
+        }).join('');
+      }
+
+      treeContent.innerHTML = stagesList.map((stage, sIdx) => {
         const colors = colorMap[stage.colorTheme] || colorMap.sky;
 
         // KAN-03: Ordenação alfabética natural (A-Z) das turmas de cima para baixo
@@ -16489,9 +16639,12 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         rose: 'border-rose-500 text-rose-700 bg-rose-50',
         emerald: 'border-emerald-500 text-emerald-700 bg-emerald-50',
         sky: 'border-sky-500 text-sky-700 bg-sky-50',
+        cyan: 'border-cyan-500 text-cyan-800 bg-cyan-50',
         amber: 'border-amber-500 text-amber-700 bg-amber-50',
         purple: 'border-purple-500 text-purple-700 bg-purple-50',
-        indigo: 'border-indigo-500 text-indigo-700 bg-indigo-50'
+        violet: 'border-violet-500 text-violet-700 bg-violet-50',
+        indigo: 'border-indigo-500 text-indigo-700 bg-indigo-50',
+        teal: 'border-teal-500 text-teal-800 bg-teal-50'
       };
 
       const stageCards = (org.stages || []).map(st => {
@@ -16621,8 +16774,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         'Eucaristia I': 2,
         'Eucaristia II': 3,
         'Perseverança': 4,
-        'Crisma Jovem': 5,
-        'Crisma Adultos': 6
+        'Etapa 2 - Ano A': 4,
+        'Etapa 3 - Ano A (Jovens)': 5,
+        'Crisma Jovem': 6,
+        'Etapa 3 (Adultos)': 7,
+        'Crisma Adultos': 8
       };
 
       items.sort((a, b) => {
@@ -17116,9 +17272,22 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               if (cloudSt.coord !== localSt.coord) { localSt.coord = cloudSt.coord; hasChanges = true; }
               if (cloudSt.vice !== localSt.vice) { localSt.vice = cloudSt.vice; hasChanges = true; }
               if (cloudSt.criteria !== localSt.criteria) { localSt.criteria = cloudSt.criteria; hasChanges = true; }
+              if (cloudSt.colorTheme && cloudSt.colorTheme !== localSt.colorTheme) { localSt.colorTheme = cloudSt.colorTheme; hasChanges = true; }
+            } else if (!localSt && cloudSt && cloudSt.id) {
+              localOrg.stages.push(JSON.parse(JSON.stringify(cloudSt)));
+              hasChanges = true;
             }
           });
+          if (cloudOrg.stages.length > 0 && localOrg.stages.length === cloudOrg.stages.length) {
+            const cloudOrder = new Map(cloudOrg.stages.map((s, i) => [s.id, i]));
+            const needsReorder = localOrg.stages.some((s, i) => cloudOrder.has(s.id) && cloudOrder.get(s.id) !== i);
+            if (needsReorder) {
+              localOrg.stages.sort((a, b) => (cloudOrder.has(a.id) ? cloudOrder.get(a.id) : 999) - (cloudOrder.has(b.id) ? cloudOrder.get(b.id) : 999));
+              hasChanges = true;
+            }
+          }
           if (hasChanges) {
+            if (cloudOrg.updatedAt) localOrg.updatedAt = cloudOrg.updatedAt;
             localStorage.setItem(STORAGE_KEY_ORGANOGRAMAS, JSON.stringify(localData));
             renderOrganogramaAll();
           }
@@ -18112,6 +18281,9 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       const prevTransform = container.style.transform;
       container.style.transform = 'none';
 
+      const stageCount = (org && Array.isArray(org.stages)) ? org.stages.length : 6;
+      const exportWidth = stageCount > 6 ? stageCount * 245 : 1560;
+
       try {
         const canvas = await html2canvas(container, {
           scale: 2,
@@ -18119,13 +18291,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           allowTaint: false,
           logging: false,
           backgroundColor: '#ffffff',
-          windowWidth: 1600,
+          windowWidth: exportWidth + 40,
           onclone: (clonedDoc) => {
             const clonedContainer = clonedDoc.getElementById('organograma-tree-container');
             if (clonedContainer) {
               clonedContainer.style.transform = 'none';
-              clonedContainer.style.width = '1560px';
-              clonedContainer.style.maxWidth = '1560px';
+              clonedContainer.style.width = `${exportWidth}px`;
+              clonedContainer.style.maxWidth = `${exportWidth}px`;
               clonedContainer.style.overflow = 'visible';
             }
             // Remove botões de ação e dicas no clone
@@ -36281,8 +36453,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         'Eucaristia I': 2,
         'Eucaristia II': 3,
         'Perseverança': 4,
-        'Crisma Jovem': 5,
-        'Crisma Adultos': 6
+        'Etapa 2 - Ano A': 4,
+        'Etapa 3 - Ano A (Jovens)': 5,
+        'Crisma Jovem': 6,
+        'Etapa 3 (Adultos)': 7,
+        'Crisma Adultos': 8
       };
 
       const items = (masterScheduleList || []).filter(t => {
@@ -36361,8 +36536,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         'Eucaristia I': 2,
         'Eucaristia II': 3,
         'Perseverança': 4,
-        'Crisma Jovem': 5,
-        'Crisma Adultos': 6
+        'Etapa 2 - Ano A': 4,
+        'Etapa 3 - Ano A (Jovens)': 5,
+        'Crisma Jovem': 6,
+        'Etapa 3 (Adultos)': 7,
+        'Crisma Adultos': 8
       };
 
       filtered.sort((a, b) => {
@@ -37152,8 +37330,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           'Eucaristia I': 2,
           'Eucaristia II': 3,
           'Perseverança': 4,
-          'Crisma Jovem': 5,
-          'Crisma Adultos': 6
+          'Etapa 2 - Ano A': 4,
+          'Etapa 3 - Ano A (Jovens)': 5,
+          'Crisma Jovem': 6,
+          'Etapa 3 (Adultos)': 7,
+          'Crisma Adultos': 8
         };
         turmas.sort((a, b) => {
           const ordA = stageOrder[a.stage] || 99;
