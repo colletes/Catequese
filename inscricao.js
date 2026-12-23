@@ -56,8 +56,8 @@ async function loadPortalConfiguration() {
     const cfgSnap = await publicDb.collection('configuracoes').doc('inscricoes_publicas').get();
     if (cfgSnap.exists) {
       portalConfig = Object.assign({}, portalConfig, cfgSnap.data());
-    } else {
-      // Fallback padrão caso a Coordenação ainda não tenha salvo a configuração
+    }
+    if (!Array.isArray(portalConfig.etapasConfig) || portalConfig.etapasConfig.length === 0) {
       portalConfig.etapasConfig = getDefaultEtapasFallback();
     }
 

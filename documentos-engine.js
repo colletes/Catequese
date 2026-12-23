@@ -685,11 +685,68 @@
     `;
   }
 
-  function importStagesFromOrganograma() {
+  async function importStagesFromOrganograma() {
     const capPadrao = Number((document.getElementById('cfg-cap-padrao') || {}).value || 25);
-    const org = window.organogramaData || (typeof organogramaData !== 'undefined' ? organogramaData : null);
+    let org = null;
+
+    // 1. Tenta função global getActiveOrganograma() se existir no index.html
+    try {
+      if (typeof window.getActiveOrganograma === 'function') {
+        org = window.getActiveOrganograma();
+      }
+    } catch (e) {}
+
+    // 2. Tenta localStorage oficial do Organograma (catequese_organogramas_v12)
     if (!org || !Array.isArray(org.stages)) {
-      alert('Organograma ainda não carregado. Abra a aba Organograma uma vez ou tente novamente.');
+      try {
+        const raw = localStorage.getItem('catequese_organogramas_v12');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const activeId = localStorage.getItem('catequese_active_org_id_v8');
+          if (activeId && parsed[activeId] && Array.isArray(parsed[activeId].stages)) {
+            org = parsed[activeId];
+          } else {
+            const keys = Object.keys(parsed).sort().reverse();
+            for (const k of keys) {
+              if (parsed[k] && Array.isArray(parsed[k].stages) && parsed[k].stages.length) {
+                org = parsed[k];
+                break;
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 3. Tenta buscar diretamente na coleção organograma do Firestore
+    if ((!org || !Array.isArray(org.stages)) && window.firebaseDb) {
+      try {
+        const snap = await window.firebaseDb.collection('organograma').get();
+        const docs = [];
+        snap.forEach(d => docs.push(Object.assign({ id: d.id }, d.data())));
+        // Prioriza 2027, depois 2026, depois qualquer um com stages
+        docs.sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+        for (const d of docs) {
+          if (Array.isArray(d.stages) && d.stages.length) {
+            org = d;
+            break;
+          }
+          if (d.organogramas && typeof d.organogramas === 'object') {
+            const ks = Object.keys(d.organogramas).sort().reverse();
+            for (const k of ks) {
+              if (d.organogramas[k] && Array.isArray(d.organogramas[k].stages) && d.organogramas[k].stages.length) {
+                org = d.organogramas[k];
+                break;
+              }
+            }
+            if (org) break;
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (!org || !Array.isArray(org.stages) || !org.stages.length) {
+      alert('Não foi possível localizar as etapas do Organograma. Abra a aba "Organograma & Turmas" uma vez e tente novamente.');
       return;
     }
 
@@ -714,7 +771,7 @@
 
     state.config.etapasConfig = stagesConfig;
     renderMainView();
-    alert(`✅ ${stagesConfig.length} etapas importadas do Organograma! Revise as vagas e clique em "Salvar Configurações do Portal".`);
+    alert(`✅ ${stagesConfig.length} etapas importadas do Organograma (${org.name || org.title || 'ativo'})! Revise as vagas e clique em "Salvar Configurações do Portal".`);
   }
 
   async function saveConfig() {
