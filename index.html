@@ -66,6 +66,9 @@
   <link rel="stylesheet" href="chat-engine.css?v=20261027-v3">
   <script src="chat-engine.js?v=20261027-v3"></script>
 
+  <!-- Motor de Documentos, Inscrições Públicas, Visualizador Interno e Notificações -->
+  <script src="documentos-engine.js?v=20261217-v1"></script>
+
   <!-- Tipografia Oficial do Santuário (Questrial, Nunito, Marcellus, Outfit, Roboto) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -789,6 +792,18 @@
         <div class="flex-1 min-w-0">
           <div class="text-xs font-bold text-slate-200 group-hover:text-indigo-300">Catequizandos &amp; Chamadas</div>
           <div class="text-[10px] text-slate-400 truncate">Listas de presença e chamada oficial</div>
+        </div>
+      </button>
+
+      <!-- 5.0 Documentos & Inscrições Públicas (Escopo RBAC) -->
+      <button onclick="switchTab('documentos')" id="sidebar-tab-documentos" class="sidebar-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition group border border-transparent hover:bg-slate-900">
+        <span class="w-8 h-8 rounded-xl bg-emerald-950 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-sm flex-shrink-0">📄</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-slate-200 group-hover:text-emerald-300 truncate">Documentos &amp; Inscrições</span>
+            <span id="badge-sidebar-docs-pend" class="hidden bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">0</span>
+          </div>
+          <div class="text-[10px] text-slate-400 truncate">Pendências, Drive seguro e portal público</div>
         </div>
       </button>
 
@@ -5805,6 +5820,13 @@
     </section>
 
     <!-- ======================================================= -->
+    <!-- 9.5 DOCUMENTOS & INSCRIÇÕES PÚBLICAS (DRIVE + RBAC)      -->
+    <!-- ======================================================= -->
+    <section id="view-documentos" class="tab-view hidden space-y-6">
+      <div id="docs-engine-root" class="space-y-5"></div>
+    </section>
+
+    <!-- ======================================================= -->
     <!-- 10. CENTRAL DE RELATÓRIOS & EMISSÃO DE PDFs OFICIAIS     -->
     <!-- Exclusivo: Master Admin, Coordenador Geral e Vice Geral  -->
     <!-- ======================================================= -->
@@ -8171,6 +8193,7 @@
       paroquial: 'Salão Paroquial (Subsolo)',
       guia: 'Organograma & Turmas',
       alunos: 'Catequizandos & Chamadas',
+      documentos: 'Documentos & Inscrições',
       'cadastro-geral': 'Cadastro Geral de Catequizandos',
       relatorios: 'Central de Relatórios & PDFs',
       eventos: 'Eventos & Retiros',
@@ -8239,6 +8262,10 @@
       } else if (tabId === 'relatorios') {
         if (typeof initCentralRelatorios === 'function') {
           setTimeout(initCentralRelatorios, 20);
+        }
+      } else if (tabId === 'documentos') {
+        if (window.DocsEngine && typeof window.DocsEngine.init === 'function') {
+          setTimeout(() => window.DocsEngine.init(), 20);
         }
       }
 

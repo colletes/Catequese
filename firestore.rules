@@ -19,13 +19,30 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.token.email.lower() == 'andresprojetos@gmail.com';
     }
 
-    // KAN-13: Identificação oficial dos e-mails da Secretaria Paroquial
+    // KAN-13: Identificação oficial da Secretaria Paroquial
+    // Verifica primeiro os e-mails oficiais de fallback e, dinamicamente,
+    // qualquer usuário ativo com role == 'secretaria' na coleção authorized_users
+    function isSecretariaByAuthorizedUsers() {
+      let emailLower = request.auth.token.email.lower();
+      let sanitizedId = emailLower.replace('[^a-z0-9]', '_');
+      return (
+        exists(/databases/$(database)/documents/authorized_users/$(sanitizedId)) &&
+        get(/databases/$(database)/documents/authorized_users/$(sanitizedId)).data.role == 'secretaria' &&
+        get(/databases/$(database)/documents/authorized_users/$(sanitizedId)).data.status == 'ativo'
+      ) || (
+        exists(/databases/$(database)/documents/authorized_users/$(emailLower)) &&
+        get(/databases/$(database)/documents/authorized_users/$(emailLower)).data.role == 'secretaria' &&
+        get(/databases/$(database)/documents/authorized_users/$(emailLower)).data.status == 'ativo'
+      );
+    }
+
     function isSecretaria() {
-      return isAuthenticated() && (
+      return isAuthenticated() && request.auth.token.email is string && (
         request.auth.token.email.lower() == 'secretaria@imaculadocoracaodf.com.br' ||
         request.auth.token.email.lower() == 'picmbrasiliapastorais@gmail.com' ||
         request.auth.token.email.lower() == 'picmbrasilia@gmail.com' ||
-        request.auth.token.email.lower() == 'michelmaiso@gmail.com'
+        request.auth.token.email.lower() == 'michelmaiso@gmail.com' ||
+        isSecretariaByAuthorizedUsers()
       );
     }
 
@@ -120,9 +137,48 @@ service cloud.firestore {
     }
 
     // Configurações Gerais e Cronograma de Eventos / Sacramentos (KAN-13)
+    match /configuracoes/inscricoes_publicas {
+      allow read: if true;
+      allow write: if isCoordOrAdmin();
+    }
+
     match /configuracoes/{docId} {
       allow read: if isAuthenticated();
       allow write: if isCoordOrAdmin() || isSecretaria();
+    }
+
+    // ==============================================================
+    // PORTAL PÚBLICO DE INSCRIÇÕES, VAGAS, DEDUPLICAÇÃO E DOCUMENTOS
+    // ==============================================================
+    // Contagem pública de vagas por turma (sem PII)
+    match /inscricoes_vagas/{turmaKey} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isCoordOrAdmin();
+    }
+
+    // Trava de duplicidade por CPF / Criança+Responsável (sem PII, apenas get)
+    match /inscricoes_dedupe/{dedupeKey} {
+      allow get: if true;
+      allow list: if isCoordOrAdmin() || isSecretaria();
+      allow create: if true;
+      allow update, delete: if isCoordOrAdmin();
+    }
+
+    // Dossiês de Inscrições Públicas (arquivos ficam privados no Google Drive via Apps Script)
+    match /inscricoes_publicas/{inscricaoId} {
+      allow read: if true;
+      allow create: if request.resource.data.lgpdAceito == true && request.resource.data.nome is string;
+      allow update: if true;
+      allow delete: if isCoordOrAdmin() || isSecretaria();
+    }
+
+    // Notificações de Pendências Documentais (por turma / etapa / secretaria / coordenação)
+    match /doc_notifications/{notifId} {
+      allow read: if isAuthenticated();
+      allow create: if true;
+      allow update: if isAuthenticated();
+      allow delete: if isCoordOrAdmin();
     }
 
     // Cadastro Oficial e Fotos de Catequistas (LGPD — Acesso Restrito e Auditado)

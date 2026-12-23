@@ -1,0 +1,1074 @@
+// ============================================================================
+// PORTAL PÚBLICO DE INSCRIÇÃO & FAMÍLIA — CATEQUESE ICM
+// Alocação Automática Equilibrada, Deduplicação Familiar Híbrida,
+// Upload Seguro para Google Drive (Apps Script) e Retorno via OTP
+// ============================================================================
+
+const PUBLIC_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAWrOAoRIfWQTerWqP4TO-XlQ8xuk192vU",
+  authDomain: "catequese-icm.firebaseapp.com",
+  projectId: "catequese-icm",
+  storageBucket: "catequese-icm.firebasestorage.app",
+  messagingSenderId: "30745657329",
+  appId: "1:30745657329:web:0ff21f4671238f64fa0e50"
+};
+
+if (!firebase.apps.length) {
+  firebase.initializeApp(PUBLIC_FIREBASE_CONFIG);
+}
+const publicDb = firebase.firestore();
+
+const DOC_TYPES_DEF = [
+  { key: 'identificacao', label: 'Documento de Identificação (RG ou Certidão de Nascimento)', requiredBase: true, help: 'Frente e verso legíveis.' },
+  { key: 'residencia', label: 'Comprovante de Residência', requiredBase: true, help: 'Conta de água, luz, telefone ou similar recente.' },
+  { key: 'batismo', label: 'Certidão de Batismo', requiredBase: false, help: 'Obrigatório para quem declarou ser batizado na Igreja Católica.' },
+  { key: 'eucaristia', label: 'Certidão de Primeira Comunhão', requiredBase: false, help: 'Obrigatório para Crisma e Adultos que já receberam o sacramento.' },
+  { key: 'pagamento', label: 'Comprovante de Pagamento', requiredBase: true, help: 'Comprovante da taxa de inscrição da catequese.' },
+  { key: 'casamento', label: 'Certidão de Casamento Religioso', requiredBase: false, help: 'Para Adultos casados na Igreja Católica Apostólica Romana.' }
+];
+
+// Estado global do portal público
+let portalConfig = {
+  aberta: true,
+  semestreAtivo: '2027-1',
+  appsScriptUrl: '',
+  mensagemFechamento: '',
+  etapasConfig: []
+};
+let turmaCountsMap = {}; // { "Etapa__Turma": number }
+let familySession = {
+  email: '',
+  sessionToken: '',
+  records: [],
+  editingId: null
+};
+
+// ============================================================================
+// INICIALIZAÇÃO
+// ============================================================================
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadPortalConfiguration();
+});
+
+async function loadPortalConfiguration() {
+  try {
+    const cfgSnap = await publicDb.collection('configuracoes').doc('inscricoes_publicas').get();
+    if (cfgSnap.exists) {
+      portalConfig = Object.assign({}, portalConfig, cfgSnap.data());
+    } else {
+      // Fallback padrão caso a Coordenação ainda não tenha salvo a configuração
+      portalConfig.etapasConfig = getDefaultEtapasFallback();
+    }
+
+    // Carrega contagem de vagas por turma (resumo público sem PII)
+    const countSnap = await publicDb.collection('inscricoes_vagas').get();
+    turmaCountsMap = {};
+    countSnap.forEach(doc => {
+      const d = doc.data() || {};
+      turmaCountsMap[doc.id] = Number(d.ocupadas || 0);
+    });
+
+    document.getElementById('header-semestre-badge').textContent =
+      `Portal Oficial de Inscrições • Semestre ${portalConfig.semestreAtivo || '2027-1'}`;
+
+    document.getElementById('portal-loading').classList.add('hidden');
+    document.getElementById('portal-tabs-bar').classList.remove('hidden');
+
+    populateEtapaSelect();
+    refreshConditionalDocFields();
+
+    if (portalConfig.aberta === false) {
+      document.getElementById('portal-closed-banner').classList.remove('hidden');
+      if (portalConfig.mensagemFechamento) {
+        document.getElementById('portal-closed-msg').textContent = portalConfig.mensagemFechamento;
+      }
+      switchPortalMode('atualizar');
+    } else {
+      switchPortalMode('nova');
+    }
+  } catch (err) {
+    console.error('Erro ao carregar portal:', err);
+    document.getElementById('portal-loading').classList.add('hidden');
+    showPortalAlert('error', 'Não foi possível carregar as configurações de inscrição. Tente recarregar a página.');
+  }
+}
+
+function getDefaultEtapasFallback() {
+  return [
+    {
+      etapa: 'Pré-Catequese',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Santa Teresa (Sala 16)', capacidade: 25 }] }
+      ]
+    },
+    {
+      etapa: 'Eucaristia I',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Protomártires (Sala 01)', capacidade: 25 }] }
+      ]
+    },
+    {
+      etapa: 'Eucaristia II',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São Mateus (Sala 11)', capacidade: 25 }] }
+      ]
+    },
+    {
+      etapa: 'Perseverança',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São João Bosco (Sala 17)', capacidade: 25 }] }
+      ]
+    },
+    {
+      etapa: 'Crisma Jovem',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 01', sala: 'Sala São Rafael (Sala 07)', capacidade: 25 }] }
+      ]
+    },
+    {
+      etapa: 'Crisma Adultos',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 01', sala: 'Salão Paroquial', capacidade: 35 }] }
+      ]
+    },
+    {
+      etapa: 'Catequese de Adultos',
+      ativa: true,
+      horarios: [
+        { horario: 'Segunda: 20:00 às 22:00', turmas: [{ turma: 'Turma 01', sala: 'Centro Catequético', capacidade: 35 }] }
+      ]
+    }
+  ];
+}
+
+// ============================================================================
+// NAVEGAÇÃO ENTRE MODOS & ALERTAS
+// ============================================================================
+
+function switchPortalMode(mode) {
+  hidePortalAlert();
+  const formNova = document.getElementById('form-nova-inscricao');
+  const secSucesso = document.getElementById('section-sucesso-inscricao');
+  const secAtualizar = document.getElementById('section-atualizar-inscricao');
+  const btnNova = document.getElementById('btn-mode-nova');
+  const btnAtualizar = document.getElementById('btn-mode-atualizar');
+
+  secSucesso.classList.add('hidden');
+
+  if (mode === 'nova') {
+    if (portalConfig.aberta === false) {
+      showPortalAlert('warning', 'O período de novas inscrições está fechado. Você ainda pode atualizar uma inscrição existente.');
+      return;
+    }
+    formNova.classList.remove('hidden');
+    secAtualizar.classList.add('hidden');
+    btnNova.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-xs cursor-pointer';
+    btnAtualizar.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
+  } else {
+    formNova.classList.add('hidden');
+    secAtualizar.classList.remove('hidden');
+    btnAtualizar.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-xs cursor-pointer';
+    btnNova.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
+  }
+}
+
+function showPortalAlert(type, htmlMsg) {
+  const box = document.getElementById('portal-alert-box');
+  box.classList.remove('hidden', 'bg-rose-50', 'border-rose-300', 'text-rose-900', 'bg-amber-50', 'border-amber-300', 'text-amber-900', 'bg-emerald-50', 'border-emerald-300', 'text-emerald-900');
+  if (type === 'error') {
+    box.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-900');
+  } else if (type === 'warning') {
+    box.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
+  } else {
+    box.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-900');
+  }
+  box.innerHTML = htmlMsg;
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function hidePortalAlert() {
+  const box = document.getElementById('portal-alert-box');
+  if (box) box.classList.add('hidden');
+}
+
+// ============================================================================
+// ETAPAS, HORÁRIOS E ALOCAÇÃO EQUILIBRADA
+// ============================================================================
+
+function populateEtapaSelect() {
+  const sel = document.getElementById('f-etapa');
+  const activeStages = (portalConfig.etapasConfig || []).filter(e => e.ativa !== false);
+  sel.innerHTML = '<option value="">Selecione a etapa...</option>' +
+    activeStages.map(e => `<option value="${escapeHtml(e.etapa)}">${escapeHtml(e.etapa)}</option>`).join('');
+}
+
+function onEtapaChange() {
+  const etapaName = document.getElementById('f-etapa').value;
+  const selHorario = document.getElementById('f-horario');
+  const preview = document.getElementById('alocacao-preview-box');
+  preview.classList.add('hidden');
+
+  const stageObj = (portalConfig.etapasConfig || []).find(e => e.etapa === etapaName);
+  if (!stageObj || !stageObj.horarios || !stageObj.horarios.length) {
+    selHorario.innerHTML = '<option value="">Nenhum horário disponível para esta etapa</option>';
+    refreshConditionalDocFields();
+    return;
+  }
+
+  selHorario.innerHTML = '<option value="">Selecione o dia e horário...</option>' +
+    stageObj.horarios.map(h => {
+      const alloc = computeBalancedAllocation(etapaName, h.horario);
+      const tag = alloc.listaEspera ? ' (Lista de Espera)' : ` (${alloc.vagasRestantesNoHorario} vagas)`;
+      return `<option value="${escapeHtml(h.horario)}">${escapeHtml(h.horario)}${tag}</option>`;
+    }).join('');
+
+  refreshConditionalDocFields();
+}
+
+function onHorarioChange() {
+  const etapaName = document.getElementById('f-etapa').value;
+  const horarioName = document.getElementById('f-horario').value;
+  const preview = document.getElementById('alocacao-preview-box');
+
+  if (!etapaName || !horarioName) {
+    preview.classList.add('hidden');
+    return;
+  }
+
+  const alloc = computeBalancedAllocation(etapaName, horarioName);
+  preview.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-900', 'bg-amber-50', 'border-amber-300', 'text-amber-900');
+
+  if (alloc.listaEspera) {
+    preview.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
+    preview.innerHTML = `⏳ <strong>Turmas lotadas neste horário:</strong> ao concluir, o catequizando entrará automaticamente na <strong>Lista de Espera</strong> de <strong>${escapeHtml(etapaName)} (${escapeHtml(horarioName)})</strong>, ou você pode escolher outro horário acima.`;
+  } else {
+    preview.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
+    preview.innerHTML = `✅ <strong>Vaga disponível!</strong> Alocação automática prevista: <strong>${escapeHtml(alloc.turma)}</strong> • ${escapeHtml(alloc.sala || 'Sala definida pela Coordenação')} (${alloc.vagasRestantesNoHorario} vagas livres neste horário).`;
+  }
+}
+
+function computeBalancedAllocation(etapaName, horarioName) {
+  const stageObj = (portalConfig.etapasConfig || []).find(e => e.etapa === etapaName);
+  const slot = stageObj && (stageObj.horarios || []).find(h => h.horario === horarioName);
+  const turmas = (slot && slot.turmas) || [];
+
+  let best = null;
+  let totalFree = 0;
+
+  turmas.forEach(t => {
+    const cap = Number(t.capacidade || 25);
+    const key = `${etapaName}__${t.turma}`;
+    const occ = Number(turmaCountsMap[key] || 0);
+    const free = Math.max(0, cap - occ);
+    totalFree += free;
+    if (free > 0) {
+      if (!best || occ < best.ocupadas) {
+        best = {
+          turma: t.turma,
+          sala: t.sala || '',
+          catequistas: t.catequistas || '',
+          capacidade: cap,
+          ocupadas: occ,
+          turmaKey: key
+        };
+      }
+    }
+  });
+
+  if (!best) {
+    return {
+      listaEspera: true,
+      turma: 'Lista de Espera',
+      sala: 'Aguardando vaga',
+      turmaKey: '',
+      vagasRestantesNoHorario: 0
+    };
+  }
+
+  return Object.assign({ listaEspera: false, vagasRestantesNoHorario: totalFree }, best);
+}
+
+// ============================================================================
+// CPF & REGRAS CONDICIONAIS DE DOCUMENTOS
+// ============================================================================
+
+function toggleSemCpfMode() {
+  const semCpf = document.getElementById('f-sem-cpf').checked;
+  const wrapCat = document.getElementById('wrap-cpf-catequizando');
+  const wrapResp = document.getElementById('wrap-cpf-responsavel');
+  const inpCat = document.getElementById('f-cpf');
+  const inpResp = document.getElementById('f-cpf-resp');
+
+  if (semCpf) {
+    wrapCat.classList.add('hidden');
+    wrapResp.classList.remove('hidden');
+    inpCat.value = '';
+    inpCat.required = false;
+    inpResp.required = true;
+  } else {
+    wrapCat.classList.remove('hidden');
+    wrapResp.classList.add('hidden');
+    inpResp.value = '';
+    inpResp.required = false;
+    inpCat.required = true;
+  }
+}
+
+function formatCpfInput(input) {
+  let v = String(input.value || '').replace(/\D/g, '').slice(0, 11);
+  if (v.length > 9) v = v.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4');
+  else if (v.length > 6) v = v.replace(/(\d{3})(\d{3})(\d{1,3})/, '$1.$2.$3');
+  else if (v.length > 3) v = v.replace(/(\d{3})(\d{1,3})/, '$1.$2');
+  input.value = v;
+}
+
+function isValidCpf(cpfRaw) {
+  const cpf = String(cpfRaw || '').replace(/\D/g, '');
+  if (cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += parseInt(cpf.charAt(i), 10) * (10 - i);
+  let rev = 11 - (sum % 11);
+  if (rev === 10 || rev === 11) rev = 0;
+  if (rev !== parseInt(cpf.charAt(9), 10)) return false;
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += parseInt(cpf.charAt(i), 10) * (11 - i);
+  rev = 11 - (sum % 11);
+  if (rev === 10 || rev === 11) rev = 0;
+  return rev === parseInt(cpf.charAt(10), 10);
+}
+
+function getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil) {
+  const keys = ['identificacao', 'residencia', 'pagamento'];
+  const etapaLower = String(etapa || '').toLowerCase();
+
+  if (String(batizado || '').toLowerCase().includes('católica')) {
+    keys.push('batismo');
+  }
+  if ((etapaLower.includes('crisma') || etapaLower.includes('adulto')) && String(eucaristia || '') === 'Sim') {
+    keys.push('eucaristia');
+  }
+  if (etapaLower.includes('adulto') && String(estadoCivil || '').toLowerCase().includes('igreja católica')) {
+    keys.push('casamento');
+  }
+  return keys;
+}
+
+function refreshConditionalDocFields() {
+  const etapa = document.getElementById('f-etapa').value;
+  const batizado = document.getElementById('f-batizado').value;
+  const eucaristia = document.getElementById('f-eucaristia').value;
+  const estadoCivil = document.getElementById('f-estado-civil').value;
+
+  const applicable = getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil);
+  const grid = document.getElementById('docs-upload-grid');
+
+  grid.innerHTML = applicable.map(key => {
+    const def = DOC_TYPES_DEF.find(d => d.key === key);
+    return `
+      <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/70 space-y-2">
+        <label for="file-doc-${key}" class="block text-xs font-bold text-slate-900">${escapeHtml(def.label)}</label>
+        <p class="text-[11px] text-slate-500">${escapeHtml(def.help)}</p>
+        <input type="file" id="file-doc-${key}" accept="image/*,application/pdf" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-700 cursor-pointer">
+        <p id="file-status-${key}" class="text-[11px] text-slate-500">Opcional agora (se não enviar, ficará como pendente).</p>
+      </div>
+    `;
+  }).join('');
+}
+
+// ============================================================================
+// SUBMISSÃO DE NOVA INSCRIÇÃO (DEDUPLICAÇÃO + UPLOAD + MERGE CONSTRUTIVO)
+// ============================================================================
+
+function normalizeNameForKey(name) {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+}
+
+function buildDedupeKey(semCpf, cpfCat, cpfResp, nome, nascimento, semestre) {
+  const sem = String(semestre || '2027-1').replace(/[^a-zA-Z0-9\-]/g, '');
+  if (!semCpf) {
+    return `cpf_${cpfCat}_${sem}`;
+  }
+  const nNorm = normalizeNameForKey(nome).slice(0, 40);
+  const dob = String(nascimento || '').replace(/\D/g, '');
+  return `menor_${cpfResp}_${nNorm}_${dob}_${sem}`;
+}
+
+async function handleSubmitNovaInscricao(e) {
+  e.preventDefault();
+  hidePortalAlert();
+
+  const btn = document.getElementById('btn-submit-inscricao');
+  const origHtml = btn.innerHTML;
+
+  try {
+    const semCpf = document.getElementById('f-sem-cpf').checked;
+    const cpfCat = document.getElementById('f-cpf').value.replace(/\D/g, '');
+    const cpfResp = document.getElementById('f-cpf-resp').value.replace(/\D/g, '');
+    const nome = document.getElementById('f-nome').value.trim();
+    const nascimento = document.getElementById('f-nascimento').value;
+    const email = document.getElementById('f-email').value.trim().toLowerCase();
+    const etapa = document.getElementById('f-etapa').value;
+    const horario = document.getElementById('f-horario').value;
+
+    if (!semCpf && !isValidCpf(cpfCat)) {
+      showPortalAlert('error', 'CPF do catequizando inválido. Verifique os 11 dígitos ou marque a opção de criança sem CPF.');
+      return;
+    }
+    if (semCpf && !isValidCpf(cpfResp)) {
+      showPortalAlert('error', 'CPF do responsável inválido. Verifique os 11 dígitos.');
+      return;
+    }
+    if (!etapa || !horario) {
+      showPortalAlert('error', 'Selecione a etapa e o dia/horário desejado.');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Verificando duplicidade e enviando documentos...';
+
+    const semestre = portalConfig.semestreAtivo || '2027-1';
+    const dedupeKey = buildDedupeKey(semCpf, cpfCat, cpfResp, nome, nascimento, semestre);
+
+    // 1. Validação de duplicidade no Firestore
+    const dedupeSnap = await publicDb.collection('inscricoes_dedupe').doc(dedupeKey).get();
+    if (dedupeSnap.exists) {
+      const existing = dedupeSnap.data() || {};
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      showPortalAlert('warning', `
+        <div class="space-y-2">
+          <p class="font-bold">⚠️ Já existe uma inscrição registrada para este catequizando no semestre ${escapeHtml(semestre)}.</p>
+          <p class="text-xs">Para evitar duplicidade, utilize o acesso de atualização com o e-mail cadastrado (${escapeHtml(existing.emailHint || 'cadastrado na inscrição')}) para editar dados ou enviar documentos pendentes.</p>
+          <button type="button" onclick="goToUpdateWithEmail('${escapeHtml(email)}')" class="mt-1 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+            🔄 Acessar e atualizar minha inscrição →
+          </button>
+        </div>
+      `);
+      return;
+    }
+
+    // 2. Recarrega contagem mais recente e calcula alocação equilibrada
+    const countSnap = await publicDb.collection('inscricoes_vagas').get();
+    turmaCountsMap = {};
+    countSnap.forEach(doc => { turmaCountsMap[doc.id] = Number((doc.data() || {}).ocupadas || 0); });
+    const alloc = computeBalancedAllocation(etapa, horario);
+
+    // 3. Processa uploads de documentos via Google Apps Script (se anexados)
+    const batizado = document.getElementById('f-batizado').value;
+    const eucaristia = document.getElementById('f-eucaristia').value;
+    const estadoCivil = document.getElementById('f-estado-civil').value;
+    const applicableKeys = getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil);
+
+    const documentos = {};
+    const pendentes = [];
+
+    for (const key of applicableKeys) {
+      const input = document.getElementById('file-doc-' + key);
+      const file = input && input.files && input.files[0] ? input.files[0] : null;
+      if (file) {
+        if (!portalConfig.appsScriptUrl) {
+          throw new Error('O servidor de armazenamento (Google Apps Script) ainda não foi configurado pela Coordenação. Tente novamente mais tarde ou envie sem anexos.');
+        }
+        btn.innerHTML = `⏳ Enviando ${DOC_TYPES_DEF.find(d => d.key === key).label}...`;
+        const uploaded = await uploadFileToAppsScript({
+          file,
+          mode: 'create',
+          semestre,
+          etapa,
+          tipoDoc: key,
+          nomeCatequizando: nome
+        });
+        documentos[key] = {
+          obrigatorio: true,
+          status: 'enviado',
+          fileId: uploaded.fileId,
+          fileName: uploaded.fileName,
+          folderPath: uploaded.folderPath,
+          mimeType: uploaded.mimeType,
+          size: uploaded.size,
+          uploadedAt: uploaded.uploadedAt,
+          motivoReenvio: ''
+        };
+      } else {
+        documentos[key] = {
+          obrigatorio: true,
+          status: 'pendente',
+          fileId: '',
+          fileName: '',
+          folderPath: '',
+          mimeType: '',
+          size: 0,
+          uploadedAt: '',
+          motivoReenvio: ''
+        };
+        pendentes.push(key);
+      }
+    }
+
+    // 4. Monta o dossiê completo da inscrição
+    const inscricaoId = `insc_${semestre.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+
+    const record = {
+      id: inscricaoId,
+      semestre,
+      dedupeKey,
+      lgpdAceito: true,
+      lgpdAceitoEm: nowIso,
+      etapa,
+      horario,
+      turma: alloc.turma,
+      sala: alloc.sala,
+      turmaKey: alloc.turmaKey || '',
+      listaEspera: Boolean(alloc.listaEspera),
+      nome,
+      semCpfProprio: semCpf,
+      cpf: semCpf ? '' : cpfCat,
+      cpfResponsavel: semCpf ? cpfResp : '',
+      dataNascimento: nascimento,
+      sexo: document.getElementById('f-sexo').value,
+      estadoCivil,
+      email,
+      telefone: document.getElementById('f-telefone').value.trim(),
+      endereco: document.getElementById('f-endereco').value.trim(),
+      dizimista: document.getElementById('f-dizimista').value,
+      nomeMae: document.getElementById('f-mae-nome').value.trim(),
+      telefoneMae: document.getElementById('f-mae-tel').value.trim(),
+      nomePai: document.getElementById('f-pai-nome').value.trim(),
+      telefonePai: document.getElementById('f-pai-tel').value.trim(),
+      batizado,
+      primeiraEucaristia: eucaristia,
+      crismado: document.getElementById('f-crismado').value,
+      observacoes: document.getElementById('f-obs').value.trim(),
+      documentos,
+      pendenciasCount: pendentes.length,
+      pendentesKeys: pendentes,
+      statusGeral: pendentes.length > 0 ? 'pendente_docs' : 'aguardando_conferencia',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    // 5. Persiste no Firestore (inscrição + trava de duplicidade + contagem de vagas)
+    btn.innerHTML = '⏳ Finalizando alocação na sala...';
+    await publicDb.collection('inscricoes_publicas').doc(inscricaoId).set(record);
+    await publicDb.collection('inscricoes_dedupe').doc(dedupeKey).set({
+      exists: true,
+      inscricaoId,
+      semestre,
+      emailHint: maskEmail(email),
+      createdAt: nowIso
+    });
+
+    if (!alloc.listaEspera && alloc.turmaKey) {
+      // Atualiza contador público de vagas
+      await publicDb.collection('inscricoes_vagas').doc(alloc.turmaKey).set({
+        etapa,
+        turma: alloc.turma,
+        ocupadas: firebase.firestore.FieldValue.increment(1),
+        updatedAt: nowIso
+      }, { merge: true });
+
+      // Tenta merge construtivo imediato caso haja sessão autenticada; caso contrário
+      // o painel interno sincroniza automaticamente para turma_alunos (proteção LGPD)
+      try {
+        await constructiveMergeIntoTurmaAlunos(alloc.turmaKey, record);
+      } catch (mergeErr) {
+        console.info('Sincronização em turma_alunos será efetivada pelo painel autenticado:', mergeErr.code || mergeErr.message);
+      }
+    }
+
+    // 6. Emite notificação interna de pendência (se houver documentos faltantes)
+    if (pendentes.length > 0) {
+      await publicDb.collection('doc_notifications').add({
+        tipo: 'pendencia_inscricao',
+        inscricaoId,
+        semestre,
+        etapa,
+        turma: alloc.turma,
+        turmaKey: alloc.turmaKey || '',
+        catequizandoNome: nome,
+        pendentesKeys: pendentes,
+        pendenciasCount: pendentes.length,
+        mensagem: `Nova inscrição de ${nome} (${etapa} • ${alloc.turma}) com ${pendentes.length} documento(s) pendente(s).`,
+        lidaPor: [],
+        createdAt: nowIso
+      });
+    }
+
+    // 7. Envia e-mail de confirmação com sala e pendências (via Apps Script)
+    if (portalConfig.appsScriptUrl) {
+      callAppsScript({
+        action: 'send_confirmation_email',
+        email,
+        nomeCatequizando: nome,
+        etapa,
+        turma: alloc.turma,
+        sala: alloc.sala,
+        horario,
+        semestre,
+        pendentes
+      }).catch(err => console.warn('Aviso ao enviar e-mail de confirmação:', err));
+    }
+
+    // 8. Exibe tela de sucesso
+    renderSuccessScreen(record, pendentes);
+  } catch (err) {
+    console.error('Erro na inscrição:', err);
+    showPortalAlert('error', `❌ Erro ao concluir inscrição: ${escapeHtml(err.message || 'Tente novamente.')}`);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+  }
+}
+
+async function constructiveMergeIntoTurmaAlunos(turmaKey, record) {
+  const ref = publicDb.collection('turma_alunos').doc(turmaKey);
+  await publicDb.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const existingData = snap.exists ? snap.data() : { etapa: record.etapa, turma: record.turma, alunos: [] };
+    const alunos = Array.isArray(existingData.alunos) ? [...existingData.alunos] : [];
+
+    // Garante que não duplica dentro da turma
+    const alreadyExists = alunos.some(a => a.inscricaoId === record.id || (record.cpf && a.cpf && String(a.cpf).replace(/\D/g, '') === record.cpf));
+    if (!alreadyExists) {
+      alunos.push({
+        id: record.id,
+        inscricaoId: record.id,
+        nome: record.nome,
+        cpf: record.cpf || record.cpfResponsavel || '',
+        dataNascimento: record.dataNascimento,
+        contato: record.telefone,
+        email: record.email,
+        endereco: record.endereco,
+        estadoCivil: record.estadoCivil,
+        batizado: record.batizado,
+        primeiraEucaristia: record.primeiraEucaristia,
+        docIdentificacao: record.documentos.identificacao && record.documentos.identificacao.status !== 'pendente' ? 'Sim' : 'Pendente',
+        comprovanteBatismo: record.documentos.batismo ? (record.documentos.batismo.status !== 'pendente' ? 'Sim' : 'Pendente') : 'Não se aplica',
+        comprovanteEucaristia: record.documentos.eucaristia ? (record.documentos.eucaristia.status !== 'pendente' ? 'Sim' : 'Pendente') : 'Não se aplica',
+        comprovanteMatrimonio: record.documentos.casamento ? (record.documentos.casamento.status !== 'pendente' ? 'Sim' : 'Pendente') : 'Não se aplica',
+        comprovantePagamento: record.documentos.pagamento && record.documentos.pagamento.status !== 'pendente' ? 'Sim' : 'Pendente',
+        observacoes: record.observacoes || '',
+        statusAprovacao: record.pendenciasCount === 0 ? 'Aguardando Conferência' : 'Documentação Pendente',
+        origemInscricao: 'portal_publico',
+        semestre: record.semestre
+      });
+    }
+
+    tx.set(ref, {
+      etapa: existingData.etapa || record.etapa,
+      turma: existingData.turma || record.turma,
+      alunos,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+  });
+}
+
+function renderSuccessScreen(record, pendentes) {
+  document.getElementById('form-nova-inscricao').classList.add('hidden');
+  const sec = document.getElementById('section-sucesso-inscricao');
+  sec.classList.remove('hidden');
+
+  document.getElementById('sucesso-subtitulo').textContent =
+    `Protocolo ${record.id} • Enviamos uma cópia para ${record.email}`;
+
+  document.getElementById('sucesso-detalhes-box').innerHTML = `
+    <div><strong>Catequizando:</strong> ${escapeHtml(record.nome)}</div>
+    <div><strong>Semestre:</strong> ${escapeHtml(record.semestre)}</div>
+    <div><strong>Etapa:</strong> ${escapeHtml(record.etapa)}</div>
+    <div><strong>Turma / Alocação:</strong> <span class="font-bold ${record.listaEspera ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(record.turma)}</span></div>
+    <div><strong>Sala:</strong> ${escapeHtml(record.sala || 'A confirmar pela Coordenação')}</div>
+    <div><strong>Dia / Horário:</strong> ${escapeHtml(record.horario)}</div>
+  `;
+
+  const pendBox = document.getElementById('sucesso-pendencias-box');
+  if (pendentes.length > 0) {
+    pendBox.classList.remove('hidden');
+    pendBox.innerHTML = `
+      <p class="font-bold mb-1.5">⚠️ Documentos pendentes (${pendentes.length}):</p>
+      <ul class="list-disc pl-5 space-y-1">
+        ${pendentes.map(k => `<li>${escapeHtml((DOC_TYPES_DEF.find(d => d.key === k) || {}).label || k)}</li>`).join('')}
+      </ul>
+      <p class="mt-2">Você pode enviar esses documentos depois clicando em <strong>"Já fiz inscrição — Atualizar Dados / Documentos"</strong> usando seu e-mail.</p>
+    `;
+  } else {
+    pendBox.classList.add('hidden');
+  }
+
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function resetFormForAnotherChild() {
+  document.getElementById('form-nova-inscricao').reset();
+  toggleSemCpfMode();
+  refreshConditionalDocFields();
+  switchPortalMode('nova');
+}
+
+function goToUpdateWithEmail(email) {
+  switchPortalMode('atualizar');
+  if (email) {
+    document.getElementById('upd-email-input').value = email;
+  }
+}
+
+// ============================================================================
+// MODO 2: PORTAL DA FAMÍLIA (OTP POR E-MAIL + EDIÇÃO + ENVIO DE PENDÊNCIAS)
+// ============================================================================
+
+async function handleRequestFamilyOtp() {
+  hidePortalAlert();
+  const email = document.getElementById('upd-email-input').value.trim().toLowerCase();
+  if (!email || !email.includes('@')) {
+    showPortalAlert('error', 'Informe um e-mail válido.');
+    return;
+  }
+  if (!portalConfig.appsScriptUrl) {
+    showPortalAlert('error', 'Serviço de e-mail/OTP ainda não configurado pela Coordenação.');
+    return;
+  }
+
+  const btn = document.getElementById('btn-send-otp');
+  btn.disabled = true;
+  btn.textContent = '⏳ Enviando código...';
+
+  try {
+    const res = await callAppsScript({ action: 'send_otp', email });
+    if (!res.ok) throw new Error(res.error || 'Falha ao enviar código.');
+    familySession.email = email;
+    document.getElementById('otp-sent-email-label').textContent = email;
+    document.getElementById('otp-step-2').classList.remove('hidden');
+  } catch (err) {
+    showPortalAlert('error', escapeHtml(err.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✉️ Enviar Código de Verificação';
+  }
+}
+
+async function handleVerifyFamilyOtp() {
+  hidePortalAlert();
+  const code = document.getElementById('upd-otp-code').value.replace(/\D/g, '').trim();
+  if (code.length !== 6) {
+    showPortalAlert('error', 'Digite os 6 dígitos do código recebido no e-mail.');
+    return;
+  }
+
+  const btn = document.getElementById('btn-verify-otp');
+  btn.disabled = true;
+  btn.textContent = '⏳ Validando...';
+
+  try {
+    const res = await callAppsScript({ action: 'verify_otp', email: familySession.email, code });
+    if (!res.ok) throw new Error(res.error || 'Código inválido.');
+    familySession.sessionToken = res.sessionToken;
+    await loadFamilyRecords();
+  } catch (err) {
+    showPortalAlert('error', escapeHtml(err.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔓 Validar e Entrar';
+  }
+}
+
+async function loadFamilyRecords() {
+  const snap = await publicDb.collection('inscricoes_publicas')
+    .where('email', '==', familySession.email)
+    .get();
+
+  familySession.records = [];
+  snap.forEach(doc => familySession.records.push(Object.assign({ id: doc.id }, doc.data())));
+  familySession.records.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  document.getElementById('family-auth-card').classList.add('hidden');
+  document.getElementById('family-records-panel').classList.remove('hidden');
+  document.getElementById('family-logged-email').textContent = familySession.email;
+
+  const listEl = document.getElementById('family-records-list');
+  if (!familySession.records.length) {
+    listEl.innerHTML = `
+      <div class="bg-white rounded-3xl border border-slate-200 p-6 text-center text-sm text-slate-600">
+        Nenhuma inscrição encontrada para o e-mail <strong>${escapeHtml(familySession.email)}</strong>.
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = familySession.records.map(rec => {
+    const docs = rec.documentos || {};
+    const keys = Object.keys(docs);
+    const pendCount = keys.filter(k => docs[k].status === 'pendente' || docs[k].status === 'reenvio_solicitado').length;
+    const badgeClass = pendCount > 0 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300';
+    const badgeText = pendCount > 0 ? `⚠️ ${pendCount} pendência(s)` : '✅ Documentação enviada';
+
+    return `
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-base font-bold text-slate-900">${escapeHtml(rec.nome)}</h3>
+            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badgeClass}">${badgeText}</span>
+          </div>
+          <p class="text-xs text-slate-600">
+            <strong>${escapeHtml(rec.etapa)}</strong> • ${escapeHtml(rec.turma)} (${escapeHtml(rec.sala || 'Sala a definir')}) • Semestre ${escapeHtml(rec.semestre)}
+          </p>
+          <p class="text-[11px] text-slate-500">${escapeHtml(rec.horario || '')}</p>
+        </div>
+        <button type="button" onclick="openFamilyEditor('${escapeHtml(rec.id)}')" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer shrink-0">
+          ✏️ Atualizar Dados / Documentos
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function openFamilyEditor(inscricaoId) {
+  const rec = familySession.records.find(r => r.id === inscricaoId);
+  if (!rec) return;
+  familySession.editingId = inscricaoId;
+
+  document.getElementById('family-records-panel').classList.add('hidden');
+  document.getElementById('family-editor-panel').classList.remove('hidden');
+
+  document.getElementById('editor-student-title').textContent = rec.nome;
+  document.getElementById('editor-student-meta').textContent = `${rec.etapa} • ${rec.turma} • Semestre ${rec.semestre}`;
+  document.getElementById('ed-telefone').value = rec.telefone || '';
+  document.getElementById('ed-estado-civil').value = rec.estadoCivil || 'Solteiro(a)';
+  document.getElementById('ed-endereco').value = rec.endereco || '';
+  document.getElementById('ed-mae-tel').value = rec.telefoneMae || '';
+  document.getElementById('ed-pai-tel').value = rec.telefonePai || '';
+  document.getElementById('ed-obs').value = rec.observacoes || '';
+
+  renderFamilyEditorDocs(rec);
+}
+
+function renderFamilyEditorDocs(rec) {
+  const container = document.getElementById('family-editor-docs-list');
+  const docs = rec.documentos || {};
+  const keys = Object.keys(docs);
+
+  container.innerHTML = keys.map(key => {
+    const d = docs[key] || {};
+    const def = DOC_TYPES_DEF.find(x => x.key === key) || { label: key };
+    const statusMap = {
+      pendente: { label: 'Pendente', cls: 'bg-amber-100 text-amber-800' },
+      enviado: { label: 'Enviado (aguardando conferência)', cls: 'bg-blue-100 text-blue-800' },
+      aprovado: { label: 'Aprovado pela Secretaria', cls: 'bg-emerald-100 text-emerald-800' },
+      reenvio_solicitado: { label: 'Reenvio Solicitado', cls: 'bg-rose-100 text-rose-800' }
+    };
+    const st = statusMap[d.status] || statusMap.pendente;
+    const canUpload = d.status !== 'aprovado';
+
+    return `
+      <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-xs font-bold text-slate-900">${escapeHtml(def.label)}</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${st.cls}">${st.label}</span>
+        </div>
+        ${d.status === 'reenvio_solicitado' && d.motivoReenvio ? `
+          <div class="text-[11px] bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-2">
+            <strong>Motivo:</strong> ${escapeHtml(d.motivoReenvio)}
+          </div>
+        ` : ''}
+        ${canUpload ? `
+          <div class="flex items-center gap-2">
+            <input type="file" id="ed-file-${key}" accept="image/*,application/pdf" class="block w-full text-[11px] text-slate-600">
+            <button type="button" onclick="handleFamilyUploadDoc('${escapeHtml(rec.id)}', '${key}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-700 cursor-pointer shrink-0">
+              📤 Enviar
+            </button>
+          </div>
+        ` : `<p class="text-[11px] text-emerald-700 font-medium">✅ Documento conferido e aprovado.</p>`}
+      </div>
+    `;
+  }).join('');
+}
+
+async function handleSaveFamilyRegistrationData() {
+  hidePortalAlert();
+  const rec = familySession.records.find(r => r.id === familySession.editingId);
+  if (!rec) return;
+
+  const btn = document.getElementById('btn-save-family-data');
+  btn.disabled = true;
+  btn.textContent = '⏳ Salvando...';
+
+  try {
+    const updates = {
+      telefone: document.getElementById('ed-telefone').value.trim(),
+      estadoCivil: document.getElementById('ed-estado-civil').value,
+      endereco: document.getElementById('ed-endereco').value.trim(),
+      telefoneMae: document.getElementById('ed-mae-tel').value.trim(),
+      telefonePai: document.getElementById('ed-pai-tel').value.trim(),
+      observacoes: document.getElementById('ed-obs').value.trim(),
+      updatedAt: new Date().toISOString()
+    };
+    await publicDb.collection('inscricoes_publicas').doc(rec.id).update(updates);
+    Object.assign(rec, updates);
+    showPortalAlert('success', '✅ Dados cadastrais atualizados com sucesso!');
+  } catch (err) {
+    showPortalAlert('error', 'Erro ao atualizar dados: ' + escapeHtml(err.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Salvar Dados Cadastrais';
+  }
+}
+
+async function handleFamilyUploadDoc(inscricaoId, docKey) {
+  hidePortalAlert();
+  const rec = familySession.records.find(r => r.id === inscricaoId);
+  if (!rec) return;
+  const input = document.getElementById('ed-file-' + docKey);
+  const file = input && input.files && input.files[0] ? input.files[0] : null;
+  if (!file) {
+    showPortalAlert('warning', 'Selecione um arquivo PDF ou foto antes de clicar em Enviar.');
+    return;
+  }
+
+  try {
+    showPortalAlert('warning', '⏳ Enviando documento com segurança para o Google Drive...');
+    const prevFileId = rec.documentos && rec.documentos[docKey] ? rec.documentos[docKey].fileId : '';
+    const uploaded = await uploadFileToAppsScript({
+      file,
+      mode: 'update',
+      email: familySession.email,
+      sessionToken: familySession.sessionToken,
+      semestre: rec.semestre,
+      etapa: rec.etapa,
+      tipoDoc: docKey,
+      nomeCatequizando: rec.nome,
+      previousFileId: prevFileId
+    });
+
+    const newDocs = Object.assign({}, rec.documentos || {});
+    newDocs[docKey] = {
+      obrigatorio: true,
+      status: 'enviado',
+      fileId: uploaded.fileId,
+      fileName: uploaded.fileName,
+      folderPath: uploaded.folderPath,
+      mimeType: uploaded.mimeType,
+      size: uploaded.size,
+      uploadedAt: uploaded.uploadedAt,
+      motivoReenvio: ''
+    };
+
+    const pendentes = Object.keys(newDocs).filter(k => newDocs[k].status === 'pendente' || newDocs[k].status === 'reenvio_solicitado');
+    const nowIso = new Date().toISOString();
+
+    await publicDb.collection('inscricoes_publicas').doc(rec.id).update({
+      documentos: newDocs,
+      pendenciasCount: pendentes.length,
+      pendentesKeys: pendentes,
+      statusGeral: pendentes.length > 0 ? 'pendente_docs' : 'aguardando_conferencia',
+      updatedAt: nowIso
+    });
+
+    rec.documentos = newDocs;
+    rec.pendenciasCount = pendentes.length;
+    rec.pendentesKeys = pendentes;
+
+    renderFamilyEditorDocs(rec);
+    showPortalAlert('success', '✅ Documento enviado com sucesso! Agora ele aguarda conferência da Secretaria.');
+  } catch (err) {
+    showPortalAlert('error', '❌ Erro ao enviar documento: ' + escapeHtml(err.message));
+  }
+}
+
+function closeFamilyEditor() {
+  document.getElementById('family-editor-panel').classList.add('hidden');
+  document.getElementById('family-records-panel').classList.remove('hidden');
+  loadFamilyRecords();
+}
+
+function logoutFamilyPortal() {
+  familySession = { email: '', sessionToken: '', records: [], editingId: null };
+  document.getElementById('family-records-panel').classList.add('hidden');
+  document.getElementById('family-editor-panel').classList.add('hidden');
+  document.getElementById('family-auth-card').classList.remove('hidden');
+  document.getElementById('otp-step-2').classList.add('hidden');
+  document.getElementById('upd-otp-code').value = '';
+}
+
+// ============================================================================
+// COMUNICAÇÃO COM GOOGLE APPS SCRIPT + LEITURA DE ARQUIVO BASE64
+// ============================================================================
+
+async function callAppsScript(payload) {
+  if (!portalConfig.appsScriptUrl) {
+    throw new Error('URL do proxy Google Apps Script não configurada.');
+  }
+  const resp = await fetch(portalConfig.appsScriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  const text = await resp.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error('Resposta inválida do servidor Google Apps Script.');
+  }
+  return json;
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    if (file.size > 10 * 1024 * 1024) {
+      reject(new Error('O arquivo excede o limite de 10 MB. Reduza o tamanho ou tire uma foto com menor resolução.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Falha ao ler arquivo selecionado.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadFileToAppsScript(opts) {
+  const base64 = await readFileAsBase64(opts.file);
+  const res = await callAppsScript({
+    action: 'public_upload_document',
+    mode: opts.mode || 'create',
+    email: opts.email || '',
+    sessionToken: opts.sessionToken || '',
+    semestre: opts.semestre,
+    etapa: opts.etapa,
+    tipoDoc: opts.tipoDoc,
+    nomeCatequizando: opts.nomeCatequizando,
+    previousFileId: opts.previousFileId || '',
+    originalFileName: opts.file.name,
+    mimeType: opts.file.type || 'application/octet-stream',
+    base64
+  });
+  if (!res.ok) {
+    throw new Error(res.error || 'Falha ao salvar documento no Google Drive.');
+  }
+  return res.file;
+}
+
+function maskEmail(email) {
+  const [user, dom] = String(email || '').split('@');
+  if (!dom) return '***';
+  return user.slice(0, 2) + '***@' + dom;
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

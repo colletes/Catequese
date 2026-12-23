@@ -1,0 +1,1245 @@
+// ============================================================================
+// MOTOR DE DOCUMENTOS, INSCRIÇÕES PÚBLICAS, VISUALIZADOR INTERNO & NOTIFICAÇÕES
+// Pastoral da Catequese — Santuário Imaculado Coração de Maria (Park Way - DF)
+// ============================================================================
+
+(function () {
+  'use strict';
+
+  const DOC_TYPES = [
+    { key: 'identificacao', short: 'ID/Cert.', label: 'Documento de Identificação (RG/Certidão)' },
+    { key: 'residencia', short: 'Resid.', label: 'Comprovante de Residência' },
+    { key: 'batismo', short: 'Batismo', label: 'Certidão de Batismo' },
+    { key: 'eucaristia', short: '1ª Euc.', label: 'Certidão de 1ª Comunhão' },
+    { key: 'pagamento', short: 'Pagto', label: 'Comprovante de Pagamento' },
+    { key: 'casamento', short: 'Casam.', label: 'Certidão de Casamento Religioso' }
+  ];
+
+  const state = {
+    initialized: false,
+    config: {
+      aberta: true,
+      semestreAtivo: '2027-1',
+      appsScriptUrl: '',
+      mensagemFechamento: '',
+      etapasConfig: []
+    },
+    inscricoes: [], // Registros de inscricoes_publicas
+    mergedRows: [], // Unificação de inscricoes_publicas + turma_alunos existentes
+    notifications: [],
+    activeSubTab: 'dossies', // 'dossies' | 'notificacoes' | 'config'
+    selectedRowId: null,
+    currentViewerBlobUrl: null,
+    viewerZoom: 100
+  };
+
+  // ==========================================================================
+  // RBAC & ESCOPO DE VISIBILIDADE
+  // ==========================================================================
+
+  function getAuthContext() {
+    const auth = window.appAuthState || {};
+    const roles = (window.ICM_CONFIG && window.ICM_CONFIG.ROLES) || {
+      MASTER_ADMIN: 'master_admin',
+      COORD_GERAL: 'coord_geral',
+      VICE_COORD_GERAL: 'vice_coord_geral',
+      COORD_ETAPA: 'coord_etapa',
+      CATEQUISTA: 'catequista',
+      SECRETARIA: 'secretaria'
+    };
+    const role = auth.role || '';
+    const profile = auth.profile || {};
+    const email = (auth.user && auth.user.email ? auth.user.email : '').toLowerCase();
+    return { role, profile, email, roles };
+  }
+
+  // Apenas Master Admin, Coord. Geral, Vice Geral e Secretaria podem VER/GERENCIAR arquivos
+  function canViewAndManageDocuments() {
+    const { role, roles } = getAuthContext();
+    return (
+      role === roles.MASTER_ADMIN ||
+      role === roles.COORD_GERAL ||
+      role === roles.VICE_COORD_GERAL ||
+      role === roles.SECRETARIA
+    );
+  }
+
+  // Apenas Master Admin, Coord. Geral e Vice Geral configuram abertura/vagas/Apps Script
+  function canConfigurePortal() {
+    const { role, roles } = getAuthContext();
+    return (
+      role === roles.MASTER_ADMIN ||
+      role === roles.COORD_GERAL ||
+      role === roles.VICE_COORD_GERAL
+    );
+  }
+
+  function isRowInUserScope(row) {
+    const { role, profile, roles } = getAuthContext();
+    if (
+      role === roles.MASTER_ADMIN ||
+      role === roles.COORD_GERAL ||
+      role === roles.VICE_COORD_GERAL ||
+      role === roles.SECRETARIA
+    ) {
+      return true;
+    }
+    const rowEtapa = normalizeStr(row.etapa);
+    const rowTurma = normalizeStr(row.turma);
+    const profEtapa = normalizeStr(profile.etapa);
+    const profTurma = normalizeStr(profile.turmaNome || profile.turmaId);
+
+    if (role === roles.COORD_ETAPA) {
+      if (!profEtapa || profEtapa === 'todas' || profEtapa === 'geral') return true;
+      return rowEtapa.includes(profEtapa) || profEtapa.includes(rowEtapa);
+    }
+
+    if (role === roles.CATEQUISTA) {
+      if (profTurma === 'todas' || profEtapa === 'todas') return true;
+      const etapaMatch = !profEtapa || rowEtapa.includes(profEtapa) || profEtapa.includes(rowEtapa);
+      const turmaMatch = !profTurma || profTurma.includes(rowTurma) || rowTurma.includes(profTurma);
+      return etapaMatch && turmaMatch;
+    }
+
+    return false;
+  }
+
+  // ==========================================================================
+  // INICIALIZAÇÃO & CARREGAMENTO DE DADOS
+  // ==========================================================================
+
+  async function init() {
+    if (!window.firebaseDb) return;
+    await Promise.all([loadConfig(), loadInscricoes(), loadNotifications()]);
+    await syncUnmergedPortalEnrollmentsToTurmaAlunos();
+    buildMergedRows();
+    updateSidebarPendingBadge();
+    renderMainView();
+    state.initialized = true;
+  }
+
+  // Merge construtivo automático de novas inscrições públicas para turma_alunos (nunca sobrescreve existentes)
+  async function syncUnmergedPortalEnrollmentsToTurmaAlunos() {
+    if (!canViewAndManageDocuments() || !window.firebaseDb) return;
+    const pendingMerge = state.inscricoes.filter(r => r.turmaKey && !r.listaEspera && r.mergedIntoTurma !== true);
+    for (const rec of pendingMerge) {
+      try {
+        const ref = window.firebaseDb.collection('turma_alunos').doc(rec.turmaKey);
+        await window.firebaseDb.runTransaction(async tx => {
+          const snap = await tx.get(ref);
+          const existing = snap.exists ? snap.data() : { etapa: rec.etapa, turma: rec.turma, alunos: [] };
+          const alunos = Array.isArray(existing.alunos) ? [...existing.alunos] : [];
+          const exists = alunos.some(a => a.inscricaoId === rec.id || (rec.cpf && a.cpf && String(a.cpf).replace(/\D/g, '') === rec.cpf));
+          if (!exists) {
+            alunos.push({
+              id: rec.id,
+              inscricaoId: rec.id,
+              nome: rec.nome,
+              cpf: rec.cpf || rec.cpfResponsavel || '',
+              dataNascimento: rec.dataNascimento || '',
+              contato: rec.telefone || '',
+              email: rec.email || '',
+              endereco: rec.endereco || '',
+              estadoCivil: rec.estadoCivil || '',
+              batizado: rec.batizado || '',
+              primeiraEucaristia: rec.primeiraEucaristia || '',
+              docIdentificacao: rec.documentos && rec.documentos.identificacao && rec.documentos.identificacao.status !== 'pendente' ? 'Sim' : 'Pendente',
+              comprovanteBatismo: rec.documentos && rec.documentos.batismo ? (rec.documentos.batismo.status !== 'pendente' ? 'Sim' : 'Pendente') : 'Não se aplica',
+              comprovanteEucaristia: rec.documentos && rec.documentos.eucaristia ? (rec.documentos.eucaristia.status !== 'pendente' ? 'Sim' : 'Pendente') : 'Não se aplica',
+              comprovanteMatrimonio: rec.documentos && rec.documentos.casamento ? (rec.documentos.casamento.status !== 'pendente' ? 'Sim' : 'Pendente') : 'Não se aplica',
+              comprovantePagamento: rec.documentos && rec.documentos.pagamento && rec.documentos.pagamento.status !== 'pendente' ? 'Sim' : 'Pendente',
+              observacoes: rec.observacoes || '',
+              statusAprovacao: rec.pendenciasCount === 0 ? 'Aguardando Conferência' : 'Documentação Pendente',
+              origemInscricao: 'portal_publico',
+              semestre: rec.semestre || ''
+            });
+          }
+          tx.set(ref, {
+            etapa: existing.etapa || rec.etapa,
+            turma: existing.turma || rec.turma,
+            alunos,
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+        });
+        await window.firebaseDb.collection('inscricoes_publicas').doc(rec.id).update({ mergedIntoTurma: true });
+        rec.mergedIntoTurma = true;
+      } catch (e) {
+        console.warn('Aviso no merge construtivo para turma_alunos:', rec.id, e);
+      }
+    }
+  }
+
+  async function refresh() {
+    await init();
+  }
+
+  async function loadConfig() {
+    try {
+      const snap = await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').get();
+      if (snap.exists) {
+        state.config = Object.assign({}, state.config, snap.data());
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar config de inscrições:', e);
+    }
+  }
+
+  async function loadInscricoes() {
+    try {
+      const snap = await window.firebaseDb.collection('inscricoes_publicas').get();
+      state.inscricoes = [];
+      snap.forEach(doc => state.inscricoes.push(Object.assign({ id: doc.id }, doc.data())));
+      state.inscricoes.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    } catch (e) {
+      console.warn('Erro ao carregar inscricoes_publicas:', e);
+    }
+  }
+
+  async function loadNotifications() {
+    try {
+      const snap = await window.firebaseDb.collection('doc_notifications').limit(120).get();
+      state.notifications = [];
+      snap.forEach(doc => state.notifications.push(Object.assign({ id: doc.id }, doc.data())));
+      state.notifications.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    } catch (e) {
+      console.warn('Erro ao carregar doc_notifications:', e);
+    }
+  }
+
+  function buildMergedRows() {
+    const mapById = new Map();
+
+    // 1. Insere todas as inscrições públicas (fonte rica)
+    state.inscricoes.forEach(rec => {
+      mapById.set(rec.id, Object.assign({ source: 'portal_publico' }, rec));
+    });
+
+    // 2. Mescla catequizandos já existentes em turma_alunos que ainda não têm registro em inscricoes_publicas
+    if (typeof window.getAlunosDatabase === 'function') {
+      const alunosDb = window.getAlunosDatabase() || {};
+      Object.entries(alunosDb).forEach(([turmaKey, alunos]) => {
+        if (!Array.isArray(alunos)) return;
+        const [etapa, turma] = turmaKey.split('__');
+        alunos.forEach(al => {
+          const existingId = al.inscricaoId || al.id;
+          if (existingId && mapById.has(existingId)) return;
+
+          // Verifica se já existe por CPF na mesma etapa
+          const alCpf = String(al.cpf || '').replace(/\D/g, '');
+          if (alCpf) {
+            const match = state.inscricoes.find(r =>
+              (r.cpf === alCpf || r.cpfResponsavel === alCpf) &&
+              normalizeStr(r.nome) === normalizeStr(al.nome)
+            );
+            if (match) return;
+          }
+
+          const legacyDocs = buildLegacyDocsStatus(al, etapa);
+          const pendentesKeys = Object.keys(legacyDocs).filter(k => legacyDocs[k].status === 'pendente');
+          const rowId = `legacy_${turmaKey.replace(/[^a-zA-Z0-9]/g, '_')}_${al.id || normalizeStr(al.nome).slice(0, 20)}`;
+
+          mapById.set(rowId, {
+            id: rowId,
+            source: 'turma_existente',
+            semestre: al.semestre || state.config.semestreAtivo || '2026-2',
+            etapa: etapa || 'Geral',
+            turma: turma || 'Turma',
+            turmaKey,
+            sala: '',
+            nome: al.nome || 'Sem nome',
+            cpf: alCpf,
+            email: al.email || '',
+            telefone: al.contato || '',
+            batizado: al.batizado || '',
+            primeiraEucaristia: al.primeiraEucaristia || '',
+            estadoCivil: al.estadoCivil || '',
+            documentos: legacyDocs,
+            pendenciasCount: pendentesKeys.length,
+            pendentesKeys,
+            listaEspera: false,
+            updatedAt: ''
+          });
+        });
+      });
+    }
+
+    state.mergedRows = Array.from(mapById.values()).filter(isRowInUserScope);
+  }
+
+  function buildLegacyDocsStatus(al, etapa) {
+    const isPresent = val => {
+      const s = String(val || '').trim().toLowerCase();
+      return s === 'sim' || s === 'ok' || s === 'entregue' || s.startsWith('http');
+    };
+    const etapaLower = String(etapa || '').toLowerCase();
+    const docs = {
+      identificacao: { obrigatorio: true, status: isPresent(al.docIdentificacao) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.docIdentificacao) },
+      residencia: { obrigatorio: true, status: isPresent(al.comprovanteResidencia) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovanteResidencia) },
+      pagamento: { obrigatorio: true, status: isPresent(al.comprovantePagamento) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovantePagamento) }
+    };
+    if (String(al.batizado || '').toLowerCase().includes('sim')) {
+      docs.batismo = { obrigatorio: true, status: isPresent(al.comprovanteBatismo) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovanteBatismo) };
+    }
+    if ((etapaLower.includes('crisma') || etapaLower.includes('adulto')) && String(al.primeiraEucaristia || '').toLowerCase().includes('sim')) {
+      docs.eucaristia = { obrigatorio: true, status: isPresent(al.comprovanteEucaristia) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovanteEucaristia) };
+    }
+    if (etapaLower.includes('adulto') && String(al.estadoCivil || '').toLowerCase().includes('católica')) {
+      docs.casamento = { obrigatorio: true, status: isPresent(al.comprovanteMatrimonio) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovanteMatrimonio) };
+    }
+    return docs;
+  }
+
+  function extractUrl(v) {
+    const s = String(v || '').trim();
+    return s.startsWith('http') ? s : '';
+  }
+
+  // ==========================================================================
+  // BADGE DE NOTIFICAÇÕES NO SIDEBAR E CENTRAL
+  // ==========================================================================
+
+  function updateSidebarPendingBadge() {
+    const pendingStudents = state.mergedRows.filter(r => Number(r.pendenciasCount || 0) > 0).length;
+    const badge = document.getElementById('badge-sidebar-docs-pend');
+    if (badge) {
+      if (pendingStudents > 0) {
+        badge.textContent = pendingStudents > 99 ? '99+' : String(pendingStudents);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  }
+
+  // ==========================================================================
+  // RENDERIZAÇÃO DA ABA PRINCIPAL (#view-documentos)
+  // ==========================================================================
+
+  function switchSubTab(subTab) {
+    state.activeSubTab = subTab;
+    renderMainView();
+  }
+
+  function renderMainView() {
+    const root = document.getElementById('docs-engine-root');
+    if (!root) return;
+
+    const canManage = canViewAndManageDocuments();
+    const canConfig = canConfigurePortal();
+
+    const total = state.mergedRows.length;
+    const comPendencia = state.mergedRows.filter(r => r.pendenciasCount > 0).length;
+    const aguardandoConf = state.mergedRows.filter(r => r.pendenciasCount === 0 && hasStatus(r, 'enviado')).length;
+    const completos = state.mergedRows.filter(r => r.pendenciasCount === 0 && !hasStatus(r, 'enviado')).length;
+    const scopedNotifs = state.notifications.filter(isRowInUserScope);
+    const { email } = getAuthContext();
+    const unreadNotifs = scopedNotifs.filter(n => !Array.isArray(n.lidaPor) || !n.lidaPor.includes(email)).length;
+
+    const portalUrl = new URL('inscricao.html', window.location.href).href;
+
+    root.innerHTML = `
+      <!-- CABEÇALHO -->
+      <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 rounded-3xl p-5 sm:p-6 border border-[#d4a94f]/40 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#d4a94f]">
+            <span>📄</span> Gestão Documental &amp; Portal de Inscrições
+            <span class="px-2 py-0.5 rounded-full bg-white/10 text-white text-[10px]">Semestre ${escapeHtml(state.config.semestreAtivo || '2027-1')}</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold font-heading mt-1">Documentação de Catequizandos</h2>
+          <p class="text-xs text-slate-300 mt-1">
+            ${canManage
+              ? 'Você possui permissão completa para visualizar arquivos internamente, aprovar, solicitar reenvio, substituir e excluir documentos.'
+              : 'Você pode acompanhar o status (Presente / Pendente) dos seus catequizandos. A visualização dos arquivos é restrita à Secretaria e Coordenação Geral (LGPD).'}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <a href="inscricao.html" target="_blank" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold transition flex items-center gap-1.5">
+            🌐 Abrir Formulário Público
+          </a>
+          <button type="button" onclick="window.DocsEngine.copyPortalLink('${escapeHtml(portalUrl)}')" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-[#d4a94f]/50 text-[#d4a94f] text-xs font-bold transition cursor-pointer">
+            📋 Copiar Link Público
+          </button>
+          <button type="button" onclick="window.DocsEngine.refresh()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold transition cursor-pointer">
+            🔄 Atualizar
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <div class="text-xs font-semibold text-slate-500">Total no Escopo</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-1">${total}</div>
+        </div>
+        <div class="bg-amber-50 rounded-2xl border border-amber-200 p-4 shadow-xs">
+          <div class="text-xs font-semibold text-amber-800">Com Pendências</div>
+          <div class="text-2xl font-extrabold text-amber-900 mt-1">${comPendencia}</div>
+        </div>
+        <div class="bg-blue-50 rounded-2xl border border-blue-200 p-4 shadow-xs">
+          <div class="text-xs font-semibold text-blue-800">Aguardando Conferência</div>
+          <div class="text-2xl font-extrabold text-blue-900 mt-1">${aguardandoConf}</div>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl border border-emerald-200 p-4 shadow-xs">
+          <div class="text-xs font-semibold text-emerald-800">Documentação Completa</div>
+          <div class="text-2xl font-extrabold text-emerald-900 mt-1">${completos}</div>
+        </div>
+      </div>
+
+      <!-- SUB-ABAS -->
+      <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+        <button type="button" onclick="window.DocsEngine.switchSubTab('dossies')" class="px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${state.activeSubTab === 'dossies' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+          📋 Painel de Documentos (${total})
+        </button>
+        <button type="button" onclick="window.DocsEngine.switchSubTab('notificacoes')" class="px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${state.activeSubTab === 'notificacoes' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+          <span>🔔 Alertas de Pendências</span>
+          ${unreadNotifs > 0 ? `<span class="bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">${unreadNotifs}</span>` : ''}
+        </button>
+        ${canConfig ? `
+          <button type="button" onclick="window.DocsEngine.switchSubTab('config')" class="px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${state.activeSubTab === 'config' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+            ⚙️ Configurar Inscrições &amp; Vagas
+          </button>
+        ` : ''}
+      </div>
+
+      <div id="docs-subtab-content"></div>
+    `;
+
+    const subRoot = document.getElementById('docs-subtab-content');
+    if (state.activeSubTab === 'dossies') {
+      renderDossiesTable(subRoot, canManage);
+    } else if (state.activeSubTab === 'notificacoes') {
+      renderNotificationsTab(subRoot, scopedNotifs);
+    } else if (state.activeSubTab === 'config' && canConfig) {
+      renderConfigTab(subRoot);
+    }
+  }
+
+  // ==========================================================================
+  // SUB-ABA 1: TABELA DE DOSSIÊS & STATUS DE DOCUMENTOS
+  // ==========================================================================
+
+  function renderDossiesTable(container, canManage) {
+    const etapas = [...new Set(state.mergedRows.map(r => r.etapa).filter(Boolean))].sort();
+
+    container.innerHTML = `
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <input type="text" id="docs-filter-search" oninput="window.DocsEngine.applyTableFilters()" placeholder="🔍 Buscar por nome, CPF ou e-mail..." class="sm:col-span-2 rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+          <select id="docs-filter-etapa" onchange="window.DocsEngine.applyTableFilters()" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+            <option value="">Todas as etapas</option>
+            ${etapas.map(e => `<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join('')}
+          </select>
+          <select id="docs-filter-status" onchange="window.DocsEngine.applyTableFilters()" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+            <option value="">Todos os status</option>
+            <option value="pendente">⚠️ Com pendências</option>
+            <option value="conferencia">🔵 Aguardando conferência</option>
+            <option value="completo">✅ Completos / Aprovados</option>
+            <option value="espera">⏳ Lista de Espera</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                <th class="py-2.5 pr-3">Catequizando</th>
+                <th class="py-2.5 px-2">Etapa / Turma</th>
+                ${DOC_TYPES.map(d => `<th class="py-2.5 px-1.5 text-center" title="${escapeHtml(d.label)}">${escapeHtml(d.short)}</th>`).join('')}
+                <th class="py-2.5 pl-3 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="docs-table-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    applyTableFilters();
+  }
+
+  function applyTableFilters() {
+    const tbody = document.getElementById('docs-table-tbody');
+    if (!tbody) return;
+
+    const q = normalizeStr((document.getElementById('docs-filter-search') || {}).value || '');
+    const etapaF = (document.getElementById('docs-filter-etapa') || {}).value || '';
+    const statusF = (document.getElementById('docs-filter-status') || {}).value || '';
+    const canManage = canViewAndManageDocuments();
+
+    const filtered = state.mergedRows.filter(r => {
+      if (etapaF && r.etapa !== etapaF) return false;
+      if (statusF === 'pendente' && !(r.pendenciasCount > 0)) return false;
+      if (statusF === 'conferencia' && !(r.pendenciasCount === 0 && hasStatus(r, 'enviado'))) return false;
+      if (statusF === 'completo' && !(r.pendenciasCount === 0 && !hasStatus(r, 'enviado'))) return false;
+      if (statusF === 'espera' && !r.listaEspera) return false;
+      if (q) {
+        const hay = normalizeStr(`${r.nome} ${r.cpf} ${r.email} ${r.turma} ${r.etapa}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-500">Nenhum catequizando encontrado com os filtros selecionados.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.slice(0, 200).map(r => {
+      const docs = r.documentos || {};
+      const cells = DOC_TYPES.map(dt => {
+        const d = docs[dt.key];
+        if (!d) return `<td class="py-2.5 px-1.5 text-center text-slate-300" title="Não exigido">—</td>`;
+        const badge = getDocMiniBadge(d.status);
+        return `<td class="py-2.5 px-1.5 text-center" title="${escapeHtml(dt.label)}: ${badge.title}">${badge.icon}</td>`;
+      }).join('');
+
+      return `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2.5 pr-3">
+            <div class="font-bold text-slate-900">${escapeHtml(r.nome)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(r.email || r.telefone || 'Sem contato')} • ${escapeHtml(r.semestre || '')}</div>
+          </td>
+          <td class="py-2.5 px-2">
+            <div class="font-semibold text-slate-800">${escapeHtml(r.etapa)}</div>
+            <div class="text-[11px] ${r.listaEspera ? 'text-amber-700 font-bold' : 'text-slate-500'}">${escapeHtml(r.turma)}</div>
+          </td>
+          ${cells}
+          <td class="py-2.5 pl-3 text-right">
+            ${canManage
+              ? `<button type="button" onclick="window.DocsEngine.openDossieModal('${escapeHtml(r.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 text-white text-[11px] font-bold transition cursor-pointer">📂 Ver / Gerenciar</button>`
+              : `<span class="text-[10px] font-semibold text-slate-400 bg-slate-100 px-2 py-1 rounded-lg">🔒 Somente Status</span>`
+            }
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function getDocMiniBadge(status) {
+    switch (status) {
+      case 'aprovado': return { icon: '✅', title: 'Aprovado' };
+      case 'enviado': return { icon: '🔵', title: 'Enviado (aguardando conferência)' };
+      case 'reenvio_solicitado': return { icon: '🔴', title: 'Reenvio solicitado' };
+      default: return { icon: '🟡', title: 'Pendente' };
+    }
+  }
+
+  // ==========================================================================
+  // SUB-ABA 2: ALERTAS DE PENDÊNCIAS POR ESCOPO
+  // ==========================================================================
+
+  function renderNotificationsTab(container, scopedNotifs) {
+    const { email } = getAuthContext();
+    const canManage = canViewAndManageDocuments();
+
+    if (!scopedNotifs.length) {
+      container.innerHTML = `
+        <div class="bg-white rounded-3xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+          🎉 Nenhum alerta de pendência registrado no seu escopo no momento.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="space-y-3">
+        ${scopedNotifs.slice(0, 60).map(n => {
+          const isRead = Array.isArray(n.lidaPor) && n.lidaPor.includes(email);
+          return `
+            <div class="bg-white rounded-2xl border ${isRead ? 'border-slate-200 opacity-80' : 'border-amber-300 bg-amber-50/40'} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold ${isRead ? 'text-slate-700' : 'text-amber-900'}">${escapeHtml(n.mensagem || 'Pendência documental')}</span>
+                  ${!isRead ? '<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">Novo</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500">
+                  ${escapeHtml(n.etapa || '')} • ${escapeHtml(n.turma || '')} • ${formatDateBr(n.createdAt)}
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                ${canManage && n.inscricaoId ? `
+                  <button type="button" onclick="window.DocsEngine.openDossieModal('${escapeHtml(n.inscricaoId)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold cursor-pointer">
+                    📂 Abrir Dossiê
+                  </button>
+                ` : ''}
+                ${!isRead ? `
+                  <button type="button" onclick="window.DocsEngine.markNotificationRead('${escapeHtml(n.id)}')" class="px-3 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50 cursor-pointer">
+                    ✓ Marcar lida
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  async function markNotificationRead(notifId) {
+    const { email } = getAuthContext();
+    if (!email || !window.firebaseDb) return;
+    try {
+      await window.firebaseDb.collection('doc_notifications').doc(notifId).update({
+        lidaPor: firebase.firestore.FieldValue.arrayUnion(email)
+      });
+      await loadNotifications();
+      renderMainView();
+    } catch (e) {
+      console.warn('Erro ao marcar notificação:', e);
+    }
+  }
+
+  // ==========================================================================
+  // SUB-ABA 3: CONFIGURAÇÃO DO PORTAL DE INSCRIÇÕES & VAGAS
+  // ==========================================================================
+
+  function renderConfigTab(container) {
+    const cfg = state.config;
+    const etapas = Array.isArray(cfg.etapasConfig) ? cfg.etapasConfig : [];
+
+    container.innerHTML = `
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Configurações do Portal Público de Inscrições</h3>
+            <p class="text-xs text-slate-500">Defina o semestre, controle a abertura e conecte o proxy do Google Drive.</p>
+          </div>
+          <button type="button" onclick="window.DocsEngine.importStagesFromOrganograma()" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold hover:bg-indigo-100 cursor-pointer">
+            🔄 Importar Etapas e Turmas do Organograma
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Status das Inscrições</label>
+            <select id="cfg-aberta" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+              <option value="true" ${cfg.aberta !== false ? 'selected' : ''}>🟢 Abertas para novas inscrições</option>
+              <option value="false" ${cfg.aberta === false ? 'selected' : ''}>🔴 Fechadas (somente atualização de pendentes)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Semestre Ativo (usado nas pastas do Drive)</label>
+            <input type="text" id="cfg-semestre" value="${escapeHtml(cfg.semestreAtivo || '2027-1')}" placeholder="Ex: 2027-1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Capacidade padrão ao importar</label>
+            <input type="number" id="cfg-cap-padrao" value="25" min="5" max="100" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-bold text-slate-700">URL do Proxy Google Apps Script (Web App /exec da conta catequeseparoquialicm@gmail.com)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="cfg-apps-script-url" value="${escapeHtml(cfg.appsScriptUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs">
+            <button type="button" onclick="window.DocsEngine.testAppsScriptConnection()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">
+              🔌 Testar Conexão
+            </button>
+          </div>
+          <p id="cfg-apps-script-status" class="text-[11px] text-slate-500">Consulte o guia <code>scripts/APPS_SCRIPT_SETUP.md</code> para implantar em 2 minutos.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Mensagem exibida quando inscrições estiverem fechadas</label>
+          <input type="text" id="cfg-msg-fechamento" value="${escapeHtml(cfg.mensagemFechamento || '')}" placeholder="Ex: As inscrições para 2027-1 encerraram. Você ainda pode enviar documentos pendentes." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+        </div>
+
+        <div class="space-y-3 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-800 uppercase">Etapas, Horários e Vagas por Turma (${etapas.length} etapas)</h4>
+          </div>
+          <div id="cfg-etapas-list" class="space-y-3 max-h-80 overflow-y-auto pr-1">
+            ${etapas.length ? etapas.map((et, idx) => `
+              <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+                    <input type="checkbox" data-etapa-idx="${idx}" class="cfg-etapa-ativa w-4 h-4 rounded" ${et.ativa !== false ? 'checked' : ''}>
+                    ${escapeHtml(et.etapa)}
+                  </label>
+                  <span class="text-[11px] text-slate-500">${(et.horarios || []).length} horário(s)</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${(et.horarios || []).map((h, hIdx) => (h.turmas || []).map((t, tIdx) => `
+                    <div class="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                      <div class="min-w-0">
+                        <div class="font-bold text-slate-800 truncate">${escapeHtml(t.turma)} • ${escapeHtml(h.horario)}</div>
+                        <div class="text-slate-500 truncate">${escapeHtml(t.sala || '')}</div>
+                      </div>
+                      <label class="flex items-center gap-1 shrink-0 font-semibold text-slate-600">
+                        Vagas:
+                        <input type="number" min="1" max="150" value="${Number(t.capacidade || 25)}" data-e="${idx}" data-h="${hIdx}" data-t="${tIdx}" class="cfg-turma-cap w-14 rounded-lg border border-slate-300 px-1.5 py-1 text-center text-xs font-bold">
+                      </label>
+                    </div>
+                  `).join('')).join('')}
+                </div>
+              </div>
+            `).join('') : '<p class="text-xs text-slate-500">Clique em "Importar Etapas e Turmas do Organograma" acima para carregar automaticamente todas as salas e horários.</p>'}
+          </div>
+        </div>
+
+        <div class="flex justify-end pt-2">
+          <button type="button" onclick="window.DocsEngine.saveConfig()" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+            💾 Salvar Configurações do Portal
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function importStagesFromOrganograma() {
+    const capPadrao = Number((document.getElementById('cfg-cap-padrao') || {}).value || 25);
+    const org = window.organogramaData || (typeof organogramaData !== 'undefined' ? organogramaData : null);
+    if (!org || !Array.isArray(org.stages)) {
+      alert('Organograma ainda não carregado. Abra a aba Organograma uma vez ou tente novamente.');
+      return;
+    }
+
+    const stagesConfig = org.stages.map(st => {
+      const horariosMap = new Map();
+      (st.turmas || []).forEach(t => {
+        const hor = String(t.dayTime || 'Horário a definir').trim();
+        if (!horariosMap.has(hor)) horariosMap.set(hor, []);
+        horariosMap.get(hor).push({
+          turma: t.turma || 'Turma 01',
+          sala: t.room || '',
+          catequistas: t.catechists || '',
+          capacidade: capPadrao
+        });
+      });
+      return {
+        etapa: st.name || st.title || 'Etapa',
+        ativa: true,
+        horarios: Array.from(horariosMap.entries()).map(([horario, turmas]) => ({ horario, turmas }))
+      };
+    });
+
+    state.config.etapasConfig = stagesConfig;
+    renderMainView();
+    alert(`✅ ${stagesConfig.length} etapas importadas do Organograma! Revise as vagas e clique em "Salvar Configurações do Portal".`);
+  }
+
+  async function saveConfig() {
+    if (!canConfigurePortal()) return;
+    try {
+      const aberta = (document.getElementById('cfg-aberta') || {}).value === 'true';
+      const semestreAtivo = ((document.getElementById('cfg-semestre') || {}).value || '2027-1').trim();
+      const appsScriptUrl = ((document.getElementById('cfg-apps-script-url') || {}).value || '').trim();
+      const mensagemFechamento = ((document.getElementById('cfg-msg-fechamento') || {}).value || '').trim();
+
+      // Lê checkboxes e capacidades editadas
+      document.querySelectorAll('.cfg-etapa-ativa').forEach(cb => {
+        const idx = Number(cb.getAttribute('data-etapa-idx'));
+        if (state.config.etapasConfig[idx]) state.config.etapasConfig[idx].ativa = cb.checked;
+      });
+      document.querySelectorAll('.cfg-turma-cap').forEach(inp => {
+        const e = Number(inp.getAttribute('data-e'));
+        const h = Number(inp.getAttribute('data-h'));
+        const t = Number(inp.getAttribute('data-t'));
+        const val = Math.max(1, Number(inp.value || 25));
+        if (state.config.etapasConfig[e] && state.config.etapasConfig[e].horarios[h] && state.config.etapasConfig[e].horarios[h].turmas[t]) {
+          state.config.etapasConfig[e].horarios[h].turmas[t].capacidade = val;
+        }
+      });
+
+      const payload = {
+        aberta,
+        semestreAtivo,
+        appsScriptUrl,
+        mensagemFechamento,
+        etapasConfig: state.config.etapasConfig || [],
+        updatedAt: new Date().toISOString()
+      };
+
+      await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').set(payload, { merge: true });
+      state.config = payload;
+
+      if (typeof window.logAuditEvent === 'function') {
+        await window.logAuditEvent('UPDATE_PORTAL_INSCRICOES_CONFIG', 'inscricoes_publicas', { aberta, semestreAtivo });
+      }
+      alert('✅ Configurações do portal salvas com sucesso!');
+      renderMainView();
+    } catch (e) {
+      alert('❌ Erro ao salvar configurações: ' + e.message);
+    }
+  }
+
+  async function testAppsScriptConnection() {
+    const url = ((document.getElementById('cfg-apps-script-url') || {}).value || '').trim();
+    const statusEl = document.getElementById('cfg-apps-script-status');
+    if (!url) {
+      if (statusEl) statusEl.innerHTML = '<span class="text-rose-600 font-bold">Informe a URL do Web App primeiro.</span>';
+      return;
+    }
+    if (statusEl) statusEl.textContent = '⏳ Testando conexão...';
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'health' })
+      });
+      const json = await resp.json();
+      if (json && json.ok) {
+        statusEl.innerHTML = `<span class="text-emerald-700 font-bold">✅ Conexão confirmada com sucesso (v${escapeHtml(json.version || '1.0')})!</span>`;
+      } else {
+        throw new Error(json && json.error ? json.error : 'Resposta inesperada.');
+      }
+    } catch (e) {
+      statusEl.innerHTML = `<span class="text-rose-700 font-bold">❌ Falha na conexão: ${escapeHtml(e.message)}</span>`;
+    }
+  }
+
+  // ==========================================================================
+  // MODAL DE DOSSIÊ DOCUMENTAL + VISUALIZADOR INTERNO + CRUD (RBAC RESTRITO)
+  // ==========================================================================
+
+  function openDossieModal(rowId) {
+    if (!canViewAndManageDocuments()) {
+      alert('🔒 Acesso restrito: apenas Secretaria, Coordenação Geral, Vice-Coordenação Geral e Master Admin podem visualizar ou gerenciar documentos.');
+      return;
+    }
+
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row) return;
+    state.selectedRowId = rowId;
+
+    ensureDossieModalDom();
+    const modal = document.getElementById('modal-dossie-documentos');
+    modal.classList.remove('hidden');
+
+    renderDossieModalContent(row);
+  }
+
+  function closeDossieModal() {
+    const modal = document.getElementById('modal-dossie-documentos');
+    if (modal) modal.classList.add('hidden');
+    clearViewerBlob();
+  }
+
+  function clearViewerBlob() {
+    if (state.currentViewerBlobUrl) {
+      URL.revokeObjectURL(state.currentViewerBlobUrl);
+      state.currentViewerBlobUrl = null;
+    }
+  }
+
+  function ensureDossieModalDom() {
+    if (document.getElementById('modal-dossie-documentos')) return;
+    const div = document.createElement('div');
+    div.id = 'modal-dossie-documentos';
+    div.className = 'hidden fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto';
+    div.innerHTML = `
+      <div class="bg-white rounded-3xl max-w-6xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[94vh]">
+        <div class="bg-slate-950 text-white px-5 py-4 border-b border-[#d4a94f]/50 flex items-center justify-between gap-3 shrink-0">
+          <div>
+            <h3 id="dossie-modal-title" class="text-base sm:text-lg font-bold font-heading">Dossiê Documental</h3>
+            <p id="dossie-modal-subtitle" class="text-xs text-slate-300"></p>
+          </div>
+          <button type="button" onclick="window.DocsEngine.closeDossieModal()" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-white/10 cursor-pointer">✕</button>
+        </div>
+        <div id="dossie-modal-body" class="grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-y-auto">
+          <div id="dossie-docs-col" class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 sm:p-5 space-y-3 overflow-y-auto max-h-[75vh]"></div>
+          <div id="dossie-viewer-col" class="lg:col-span-7 bg-slate-900 text-white p-4 sm:p-5 flex flex-col min-h-[420px]">
+            <div class="flex-1 flex items-center justify-center text-center text-xs text-slate-400">
+              Clique em <strong>"👁️ Visualizar"</strong> em qualquer documento ao lado para abrir dentro da plataforma.
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(div);
+  }
+
+  function renderDossieModalContent(row) {
+    document.getElementById('dossie-modal-title').textContent = `📂 ${row.nome}`;
+    document.getElementById('dossie-modal-subtitle').textContent =
+      `${row.etapa} • ${row.turma} • Semestre ${row.semestre || ''} • ${row.email || 'Sem e-mail'}`;
+
+    const col = document.getElementById('dossie-docs-col');
+    const docs = row.documentos || {};
+
+    col.innerHTML = DOC_TYPES.map(dt => {
+      const d = docs[dt.key] || { obrigatorio: false, status: 'nao_aplicavel' };
+      const isNA = !docs[dt.key];
+      const stInfo = {
+        aprovado: { label: 'Aprovado', cls: 'bg-emerald-100 text-emerald-800' },
+        enviado: { label: 'Enviado', cls: 'bg-blue-100 text-blue-800' },
+        pendente: { label: 'Pendente', cls: 'bg-amber-100 text-amber-800' },
+        reenvio_solicitado: { label: 'Reenvio Solicitado', cls: 'bg-rose-100 text-rose-800' },
+        nao_aplicavel: { label: 'Opcional / N/A', cls: 'bg-slate-100 text-slate-500' }
+      }[isNA ? 'nao_aplicavel' : (d.status || 'pendente')];
+
+      const hasFile = Boolean(d.fileId);
+
+      return `
+        <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900">${escapeHtml(dt.label)}</div>
+              ${d.folderPath ? `<div class="text-[10px] text-slate-400 truncate max-w-[260px]" title="${escapeHtml(d.folderPath + '/' + (d.fileName || ''))}">📁 ${escapeHtml(d.folderPath)}</div>` : ''}
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${stInfo.cls}">${stInfo.label}</span>
+          </div>
+
+          ${d.motivoReenvio ? `<div class="text-[11px] bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-2"><strong>Motivo:</strong> ${escapeHtml(d.motivoReenvio)}</div>` : ''}
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${hasFile ? `
+              <button type="button" onclick="window.DocsEngine.viewDocumentInPlatform('${escapeHtml(row.id)}', '${dt.key}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-[11px] font-bold cursor-pointer">
+                👁️ Visualizar
+              </button>
+              <button type="button" onclick="window.DocsEngine.approveDocument('${escapeHtml(row.id)}', '${dt.key}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">
+                ✅ Aprovar
+              </button>
+              <button type="button" onclick="window.DocsEngine.requestResubmission('${escapeHtml(row.id)}', '${dt.key}')" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer">
+                ⚠️ Pedir Reenvio
+              </button>
+              <button type="button" onclick="window.DocsEngine.deleteDocument('${escapeHtml(row.id)}', '${dt.key}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer">
+                🗑️ Excluir
+              </button>
+            ` : ''}
+            <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1">
+              <span>${hasFile ? '🔄 Substituir' : '📤 Adicionar'}</span>
+              <input type="file" accept="image/*,application/pdf" class="hidden" onchange="window.DocsEngine.adminUploadDocument('${escapeHtml(row.id)}', '${dt.key}', this)">
+            </label>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ==========================================================================
+  // AÇÕES PRIVILEGIADAS VIA APPS SCRIPT PROXY (VALIDADAS POR FIREBASE ID TOKEN)
+  // ==========================================================================
+
+  async function callStaffAppsScript(payload) {
+    if (!state.config.appsScriptUrl) {
+      throw new Error('Configure a URL do Proxy Google Apps Script na aba "Configurar Inscrições & Vagas".');
+    }
+    const user = firebase.auth().currentUser;
+    if (!user) throw new Error('Usuário não autenticado no Firebase.');
+    const idToken = await user.getIdToken();
+
+    const resp = await fetch(state.config.appsScriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ idToken }, payload))
+    });
+    const json = await resp.json();
+    if (!json || !json.ok) {
+      throw new Error((json && json.error) || 'Erro na resposta do servidor de documentos.');
+    }
+    return json;
+  }
+
+  async function viewDocumentInPlatform(rowId, docKey) {
+    if (!canViewAndManageDocuments()) return;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    const docObj = row && row.documentos && row.documentos[docKey];
+    if (!docObj || !docObj.fileId) return;
+
+    const viewer = document.getElementById('dossie-viewer-col');
+    viewer.innerHTML = `
+      <div class="flex-1 flex flex-col items-center justify-center gap-3 text-slate-300 text-xs">
+        <div class="w-8 h-8 border-4 border-slate-600 border-t-[#d4a94f] rounded-full animate-spin"></div>
+        <p>Carregando arquivo seguro do Google Drive...</p>
+      </div>
+    `;
+
+    try {
+      const res = await callStaffAppsScript({ action: 'view_document', fileId: docObj.fileId });
+      const file = res.file;
+      clearViewerBlob();
+
+      const byteChars = atob(file.base64);
+      const byteNums = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+      const blob = new Blob([new Uint8Array(byteNums)], { type: file.mimeType || 'application/octet-stream' });
+      const blobUrl = URL.createObjectURL(blob);
+      state.currentViewerBlobUrl = blobUrl;
+
+      const isPdf = String(file.mimeType || '').includes('pdf');
+
+      viewer.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-700">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white truncate">${escapeHtml(file.fileName)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(file.mimeType)} • ${(Number(file.size || 0) / 1024).toFixed(1)} KB</div>
+          </div>
+          <a href="${blobUrl}" download="${escapeHtml(file.fileName)}" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold shrink-0">
+            ⬇️ Baixar
+          </a>
+        </div>
+        <div class="flex-1 bg-slate-950 rounded-2xl overflow-auto flex items-center justify-center min-h-[380px]">
+          ${isPdf
+            ? `<iframe src="${blobUrl}" class="w-full h-[520px] rounded-2xl bg-white" title="${escapeHtml(file.fileName)}"></iframe>`
+            : `<img src="${blobUrl}" alt="${escapeHtml(file.fileName)}" class="max-w-full max-h-[520px] object-contain rounded-xl">`
+          }
+        </div>
+      `;
+
+      if (typeof window.logAuditEvent === 'function') {
+        window.logAuditEvent('VIEW_DOCUMENT', row.nome, { docKey, fileId: docObj.fileId, fileName: file.fileName });
+      }
+    } catch (e) {
+      viewer.innerHTML = `
+        <div class="flex-1 flex items-center justify-center text-center text-xs text-rose-300 p-6">
+          ❌ Não foi possível carregar o documento: ${escapeHtml(e.message)}
+        </div>
+      `;
+    }
+  }
+
+  async function ensureInscricaoDocExistsForRow(row) {
+    if (row.source === 'portal_publico') return row.id;
+    // Promove aluno legado para um documento dedicado em inscricoes_publicas (merge construtivo)
+    const newId = row.id;
+    const nowIso = new Date().toISOString();
+    const record = Object.assign({}, row, {
+      id: newId,
+      source: 'portal_publico',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    });
+    await window.firebaseDb.collection('inscricoes_publicas').doc(newId).set(record, { merge: true });
+    row.source = 'portal_publico';
+    return newId;
+  }
+
+  async function persistRowDocsUpdate(row, newDocs) {
+    const docId = await ensureInscricaoDocExistsForRow(row);
+    const pendentes = Object.keys(newDocs).filter(k => newDocs[k].status === 'pendente' || newDocs[k].status === 'reenvio_solicitado');
+    const nowIso = new Date().toISOString();
+
+    await window.firebaseDb.collection('inscricoes_publicas').doc(docId).update({
+      documentos: newDocs,
+      pendenciasCount: pendentes.length,
+      pendentesKeys: pendentes,
+      statusGeral: pendentes.length > 0 ? 'pendente_docs' : (Object.values(newDocs).some(d => d.status === 'enviado') ? 'aguardando_conferencia' : 'completo'),
+      updatedAt: nowIso
+    });
+
+    row.documentos = newDocs;
+    row.pendenciasCount = pendentes.length;
+    row.pendentesKeys = pendentes;
+    updateSidebarPendingBadge();
+    renderDossieModalContent(row);
+    applyTableFilters();
+  }
+
+  async function adminUploadDocument(rowId, docKey, inputEl) {
+    if (!canViewAndManageDocuments()) return;
+    const file = inputEl && inputEl.files && inputEl.files[0] ? inputEl.files[0] : null;
+    if (!file) return;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row) return;
+
+    try {
+      const base64 = await readFileBase64(file);
+      const prevFileId = row.documentos && row.documentos[docKey] ? row.documentos[docKey].fileId : '';
+      const res = await callStaffAppsScript({
+        action: 'admin_upload_document',
+        semestre: row.semestre || state.config.semestreAtivo || '2027-1',
+        etapa: row.etapa || 'Geral',
+        tipoDoc: docKey,
+        nomeCatequizando: row.nome,
+        previousFileId: prevFileId,
+        originalFileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64
+      });
+
+      const newDocs = Object.assign({}, row.documentos || {});
+      newDocs[docKey] = {
+        obrigatorio: true,
+        status: 'aprovado',
+        fileId: res.file.fileId,
+        fileName: res.file.fileName,
+        folderPath: res.file.folderPath,
+        mimeType: res.file.mimeType,
+        size: res.file.size,
+        uploadedAt: res.file.uploadedAt,
+        motivoReenvio: ''
+      };
+
+      await persistRowDocsUpdate(row, newDocs);
+
+      if (typeof window.logAuditEvent === 'function') {
+        window.logAuditEvent('ADMIN_UPLOAD_DOCUMENT', row.nome, { docKey, fileName: res.file.fileName, replaced: Boolean(prevFileId) });
+      }
+      alert('✅ Documento salvo com sucesso no Google Drive e vinculado ao catequizando!');
+    } catch (e) {
+      alert('❌ Erro ao enviar documento: ' + e.message);
+    } finally {
+      inputEl.value = '';
+    }
+  }
+
+  async function approveDocument(rowId, docKey) {
+    if (!canViewAndManageDocuments()) return;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row || !row.documentos || !row.documentos[docKey]) return;
+
+    const newDocs = Object.assign({}, row.documentos);
+    newDocs[docKey] = Object.assign({}, newDocs[docKey], {
+      status: 'aprovado',
+      motivoReenvio: '',
+      approvedAt: new Date().toISOString()
+    });
+    await persistRowDocsUpdate(row, newDocs);
+
+    if (typeof window.logAuditEvent === 'function') {
+      window.logAuditEvent('APPROVE_DOCUMENT', row.nome, { docKey });
+    }
+  }
+
+  async function requestResubmission(rowId, docKey) {
+    if (!canViewAndManageDocuments()) return;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row || !row.documentos || !row.documentos[docKey]) return;
+
+    const motivo = prompt('Informe o motivo do pedido de reenvio (será exibido ao catequizando/responsável):', 'Documento ilegível ou faltando frente/verso.');
+    if (!motivo || !motivo.trim()) return;
+
+    const newDocs = Object.assign({}, row.documentos);
+    newDocs[docKey] = Object.assign({}, newDocs[docKey], {
+      status: 'reenvio_solicitado',
+      motivoReenvio: motivo.trim()
+    });
+
+    await persistRowDocsUpdate(row, newDocs);
+
+    // Notificação interna + e-mail automático para a família
+    const nowIso = new Date().toISOString();
+    await window.firebaseDb.collection('doc_notifications').add({
+      tipo: 'reenvio_solicitado',
+      inscricaoId: row.id,
+      semestre: row.semestre || '',
+      etapa: row.etapa || '',
+      turma: row.turma || '',
+      catequizandoNome: row.nome,
+      mensagem: `Reenvio solicitado (${docKey}) para ${row.nome}: ${motivo.trim()}`,
+      lidaPor: [],
+      createdAt: nowIso
+    });
+
+    if (row.email && state.config.appsScriptUrl) {
+      callStaffAppsScript({
+        action: 'send_resubmission_email',
+        email: row.email,
+        nomeCatequizando: row.nome,
+        tipoDoc: docKey,
+        motivo: motivo.trim()
+      }).catch(err => console.warn('Aviso ao enviar e-mail de reenvio:', err));
+    }
+
+    if (typeof window.logAuditEvent === 'function') {
+      window.logAuditEvent('REQUEST_DOC_RESUBMISSION', row.nome, { docKey, motivo: motivo.trim() });
+    }
+    alert('✅ Reenvio solicitado! O catequizando/responsável foi notificado por e-mail.');
+  }
+
+  async function deleteDocument(rowId, docKey) {
+    if (!canViewAndManageDocuments()) return;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row || !row.documentos || !row.documentos[docKey]) return;
+
+    if (!confirm('Tem certeza que deseja excluir este arquivo do Google Drive e marcar o documento como Pendente?')) return;
+
+    try {
+      const fileId = row.documentos[docKey].fileId;
+      if (fileId) {
+        await callStaffAppsScript({ action: 'admin_delete_document', fileId });
+      }
+      const newDocs = Object.assign({}, row.documentos);
+      newDocs[docKey] = {
+        obrigatorio: true,
+        status: 'pendente',
+        fileId: '',
+        fileName: '',
+        folderPath: '',
+        mimeType: '',
+        size: 0,
+        uploadedAt: '',
+        motivoReenvio: ''
+      };
+      await persistRowDocsUpdate(row, newDocs);
+      clearViewerBlob();
+
+      if (typeof window.logAuditEvent === 'function') {
+        window.logAuditEvent('ADMIN_DELETE_DOCUMENT', row.nome, { docKey, fileId });
+      }
+      alert('🗑️ Documento excluído com sucesso.');
+    } catch (e) {
+      alert('❌ Erro ao excluir documento: ' + e.message);
+    }
+  }
+
+  // ==========================================================================
+  // UTILITÁRIOS
+  // ==========================================================================
+
+  function hasStatus(row, status) {
+    return Object.values(row.documentos || {}).some(d => d && d.status === status);
+  }
+
+  function readFileBase64(file) {
+    return new Promise((resolve, reject) => {
+      if (file.size > 10 * 1024 * 1024) {
+        reject(new Error('Arquivo excede 10 MB.'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Erro ao ler arquivo.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function copyPortalLink(url) {
+    navigator.clipboard.writeText(url).then(() => {
+      alert('✅ Link público copiado:\n' + url);
+    }).catch(() => {
+      prompt('Copie o link público de inscrição:', url);
+    });
+  }
+
+  function normalizeStr(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  function formatDateBr(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    } catch (e) {
+      return iso;
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  window.DocsEngine = {
+    init,
+    refresh,
+    switchSubTab,
+    applyTableFilters,
+    openDossieModal,
+    closeDossieModal,
+    viewDocumentInPlatform,
+    adminUploadDocument,
+    approveDocument,
+    requestResubmission,
+    deleteDocument,
+    markNotificationRead,
+    importStagesFromOrganograma,
+    saveConfig,
+    testAppsScriptConnection,
+    copyPortalLink
+  };
+})();

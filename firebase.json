@@ -16,6 +16,10 @@
     ],
     "rewrites": [
       {
+        "source": "/inscricao",
+        "destination": "/inscricao.html"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
