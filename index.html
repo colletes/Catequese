@@ -15772,12 +15772,12 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   ]
             },
             {
-                  "id": "etapa3-adultos",
-                  "name": "COIC Supletiva (Adultos)",
+                  "id": "ca",
+                  "name": "Catequese de Adultos",
                   "coord": "Daniel Marcio Fernandes Andrade",
                   "vice": "",
                   "criteria": "+18 anos",
-                  "colorTheme": "indigo",
+                  "colorTheme": "teal",
                   "turmas": [
                         {
                               "id": "t-ca-1",
@@ -15787,6 +15787,37 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Auditório (Centro Catequético)",
+                              "hall": "Centro Catequético"
+                        },
+                        {
+                              "id": "t-ca-2",
+                              "turma": "Turma 02",
+                              "dayTime": "Sábado: 10:30 às 12:00",
+                              "catechists": "Marcelo, Patrícia Gomes, Fabio e Ronaldo",
+                              "coordenadorTurma": "Patrícia Gomes",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Auditório (Centro Catequético)",
+                              "hall": "Centro Catequético"
+                        },
+                        {
+                              "id": "t-ca-3",
+                              "turma": "Turma 03",
+                              "dayTime": "Segunda: 20:00 às 22:00",
+                              "catechists": "Natanai e Lorena",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Auditório (Centro Catequético)",
+                              "hall": "Centro Catequético"
+                        },
+                        {
+                              "id": "t-ca-4",
+                              "turma": "Turma 04",
+                              "dayTime": "Segunda: 20:00 às 22:00",
+                              "catechists": "Thiago Malaquias e Hermes",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Sala Protomártires (Sala 01 - Centro Cat.)",
                               "hall": "Centro Catequético"
                         },
                         {
@@ -15817,47 +15848,6 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                               "auxiliares": [],
                               "semCatequista": false,
                               "room": "Sala São Gabriel (Sala 04 - Centro Cat.)",
-                              "hall": "Centro Catequético"
-                        }
-                  ]
-            },
-            {
-                  "id": "ca",
-                  "name": "Catecumenato de Adultos",
-                  "coord": "Daniel Marcio Fernandes Andrade",
-                  "vice": "",
-                  "criteria": "+18 anos",
-                  "colorTheme": "teal",
-                  "turmas": [
-                        {
-                              "id": "t-ca-2",
-                              "turma": "Turma 02",
-                              "dayTime": "Sábado: 10:30 às 12:00",
-                              "catechists": "Marcelo, Patrícia Gomes, Fabio e Ronaldo",
-                              "coordenadorTurma": "Patrícia Gomes",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Auditório (Centro Catequético)",
-                              "hall": "Centro Catequético"
-                        },
-                        {
-                              "id": "t-ca-3",
-                              "turma": "Turma 03",
-                              "dayTime": "Segunda: 20:00 às 22:00",
-                              "catechists": "Natanai e Lorena",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Auditório (Centro Catequético)",
-                              "hall": "Centro Catequético"
-                        },
-                        {
-                              "id": "t-ca-4",
-                              "turma": "Turma 04",
-                              "dayTime": "Segunda: 20:00 às 22:00",
-                              "catechists": "Thiago Malaquias e Hermes",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Sala Protomártires (Sala 01 - Centro Cat.)",
                               "hall": "Centro Catequético"
                         }
                   ]
@@ -16214,8 +16204,8 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               persev: 'Etapa 2 • Ano A',
               'etapa3-jovens': 'Etapa 3 • Ano A',
               cj: 'Etapa 3 • Ano B + Mistagogia',
-              'etapa3-adultos': 'COIC Supletiva (Adultos)',
-              ca: 'Catecumenato de Adultos'
+              'etapa3-adultos': 'Catequese de Adultos',
+              ca: 'Catequese de Adultos'
             };
             ['org-2027', 'org-2028'].forEach(orgKey => {
               if (parsed[orgKey] && Array.isArray(parsed[orgKey].stages) && (!parsed[orgKey].updatedAt || parsed[orgKey].updatedAt < MIG_2027_RICA_NAMES_V3)) {
@@ -16225,6 +16215,32 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                     st.name = RICA_STAGE_NAMES_MAP[st.id];
                   }
                 });
+              }
+            });
+
+            // Migração v4 (24/12/2026): Unifica Adultos batizados e não batizados em "Catequese de Adultos" (id: ca)
+            const MIG_2027_UNIFY_ADULTOS_V4 = '2026-12-24T14:30:00.000Z';
+            ['org-2027', 'org-2028'].forEach(orgKey => {
+              if (parsed[orgKey] && Array.isArray(parsed[orgKey].stages) && (!parsed[orgKey].updatedAt || parsed[orgKey].updatedAt < MIG_2027_UNIFY_ADULTOS_V4)) {
+                parsed[orgKey].updatedAt = MIG_2027_UNIFY_ADULTOS_V4;
+                const stSplit = parsed[orgKey].stages.find(s => s.id === 'etapa3-adultos');
+                let stCa = parsed[orgKey].stages.find(s => s.id === 'ca');
+                if (stSplit && stCa) {
+                  const existingIds = new Set((stCa.turmas || []).map(t => t.id));
+                  (stSplit.turmas || []).forEach(t => {
+                    if (!existingIds.has(t.id)) {
+                      stCa.turmas = stCa.turmas || [];
+                      stCa.turmas.push(t);
+                    }
+                  });
+                  parsed[orgKey].stages = parsed[orgKey].stages.filter(s => s.id !== 'etapa3-adultos');
+                } else if (stSplit && !stCa) {
+                  stSplit.id = 'ca';
+                  stCa = stSplit;
+                }
+                if (stCa) {
+                  stCa.name = 'Catequese de Adultos';
+                }
               }
             });
 
@@ -16281,7 +16297,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       if (etapa === 'Etapa 1 • Ano C') return 'Eucaristia II';
       if (etapa === 'Etapa 2 • Ano A' || etapa === 'Etapa 2 - Ano A') return 'Perseverança';
       if (etapa === 'Etapa 3 • Ano A' || etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Etapa 3 • Ano B + Mistagogia') return 'Crisma Jovem';
-      if (etapa === 'COIC Supletiva (Adultos)' || etapa === 'Etapa 3 (Adultos)' || etapa === 'Catecumenato de Adultos') return 'Crisma Adultos';
+      if (etapa === 'COIC Supletiva (Adultos)' || etapa === 'Etapa 3 (Adultos)' || etapa === 'Catecumenato de Adultos' || etapa === 'Catequese de Adultos') return 'Crisma Adultos';
       return etapa;
     }
 
@@ -16307,11 +16323,8 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         if (etapa === 'Crisma Jovem' || etapa === 'Etapa 3 • Ano B + Mistagogia') {
           return 'Etapa 3 • Ano B + Mistagogia';
         }
-        if (etapa === 'Etapa 3 (Adultos)' || etapa === 'COIC Supletiva (Adultos)') {
-          return 'COIC Supletiva (Adultos)';
-        }
-        if (etapa === 'Crisma Adultos' || etapa === 'Catecumenato de Adultos') {
-          return 'Catecumenato de Adultos';
+        if (etapa === 'Etapa 3 (Adultos)' || etapa === 'COIC Supletiva (Adultos)' || etapa === 'Crisma Adultos' || etapa === 'Catecumenato de Adultos' || etapa === 'Catequese de Adultos') {
+          return 'Catequese de Adultos';
         }
       }
       return etapa;
@@ -16336,12 +16349,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         opt.textContent = is2027Plus ? 'Etapa 3 • Ano B + Mistagogia' : 'Crisma Jovem';
       });
       document.querySelectorAll('option[value="Crisma Adultos"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Catecumenato de Adultos' : 'Crisma Adultos';
+        opt.textContent = is2027Plus ? 'Catequese de Adultos' : 'Crisma Adultos';
       });
-      // Injeta/remove opções dinâmicas das etapas divididas de 2027+ em todos os selects que listam Crisma Jovem / Crisma Adultos
+      // Injeta/remove opções dinâmicas das etapas divididas de 2027+ em todos os selects que listam Crisma Jovem
       document.querySelectorAll('select').forEach(sel => {
         const optCj = sel.querySelector('option[value="Crisma Jovem"]');
-        const optCa = sel.querySelector('option[value="Crisma Adultos"]');
         if (optCj) {
           let optE3J = sel.querySelector('option[value="Etapa 3 • Ano A"]');
           if (is2027Plus && !optE3J) {
@@ -16355,18 +16367,10 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             optE3J.remove();
           }
         }
-        if (optCa) {
-          let optE3A = sel.querySelector('option[value="COIC Supletiva (Adultos)"]');
-          if (is2027Plus && !optE3A) {
-            optE3A = document.createElement('option');
-            optE3A.value = 'COIC Supletiva (Adultos)';
-            optE3A.textContent = 'COIC Supletiva (Adultos)';
-            optE3A.dataset.dynamicStage2027 = '1';
-            sel.insertBefore(optE3A, optCa);
-          } else if (!is2027Plus && optE3A && optE3A.dataset.dynamicStage2027 === '1') {
-            if (sel.value === optE3A.value) sel.value = 'Crisma Adultos';
-            optE3A.remove();
-          }
+        // Remove eventual opção duplicada de adultos caso exista
+        const oldOptE3A = sel.querySelector('option[value="COIC Supletiva (Adultos)"]');
+        if (oldOptE3A && oldOptE3A.dataset.dynamicStage2027 === '1') {
+          oldOptE3A.remove();
         }
       });
     }

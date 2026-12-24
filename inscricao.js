@@ -139,17 +139,12 @@ function getDefaultEtapasFallback() {
       ]
     },
     {
-      etapa: 'COIC Supletiva (Adultos)',
+      etapa: 'Catequese de Adultos',
       ativa: true,
       horarios: [
-        { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 01', sala: 'Salão Paroquial', capacidade: 35 }] }
-      ]
-    },
-    {
-      etapa: 'Catecumenato de Adultos',
-      ativa: true,
-      horarios: [
-        { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 02', sala: 'Salão Paroquial', capacidade: 35 }] }
+        { horario: 'Sábado: 08:30 às 10:15', turmas: [{ turma: 'Turma 01', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] },
+        { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 02', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] },
+        { horario: 'Segunda: 20:00 às 22:00', turmas: [{ turma: 'Turma 03', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] }
       ]
     }
   ];
