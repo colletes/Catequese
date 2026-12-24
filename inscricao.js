@@ -97,52 +97,59 @@ async function loadPortalConfiguration() {
 function getDefaultEtapasFallback() {
   return [
     {
-      etapa: 'Pré-Catequese',
+      etapa: 'Etapa 1 • Ano A',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Santa Teresa (Sala 16)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Eucaristia I',
+      etapa: 'Etapa 1 • Ano B',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Protomártires (Sala 01)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Eucaristia II',
+      etapa: 'Etapa 1 • Ano C',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São Mateus (Sala 11)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Perseverança',
+      etapa: 'Etapa 2 • Ano A',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São João Bosco (Sala 17)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Crisma Jovem',
+      etapa: 'Etapa 3 • Ano A',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 01', sala: 'Sala São Rafael (Sala 07)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Crisma Adultos',
+      etapa: 'Etapa 3 • Ano B + Mistagogia',
+      ativa: true,
+      horarios: [
+        { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 02', sala: 'Centro Catequético', capacidade: 25 }] }
+      ]
+    },
+    {
+      etapa: 'COIC Supletiva (Adultos)',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 01', sala: 'Salão Paroquial', capacidade: 35 }] }
       ]
     },
     {
-      etapa: 'Catequese de Adultos',
+      etapa: 'Catecumenato de Adultos',
       ativa: true,
       horarios: [
-        { horario: 'Segunda: 20:00 às 22:00', turmas: [{ turma: 'Turma 01', sala: 'Centro Catequético', capacidade: 35 }] }
+        { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 02', sala: 'Salão Paroquial', capacidade: 35 }] }
       ]
     }
   ];
@@ -375,8 +382,8 @@ function refreshConditionalDocFields() {
       <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/70 space-y-2">
         <label for="file-doc-${key}" class="block text-xs font-bold text-slate-900">${escapeHtml(def.label)}</label>
         <p class="text-[11px] text-slate-500">${escapeHtml(def.help)}</p>
-        <input type="file" id="file-doc-${key}" accept="image/*,application/pdf" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-700 cursor-pointer">
-        <p id="file-status-${key}" class="text-[11px] text-slate-500">Opcional agora (se não enviar, ficará como pendente).</p>
+        <input type="file" id="file-doc-${key}" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-700 cursor-pointer">
+        <p id="file-status-${key}" class="text-[11px] text-slate-500">Formatos aceitos: PDF, JPG ou PNG.</p>
       </div>
     `;
   }).join('');
@@ -883,7 +890,7 @@ function renderFamilyEditorDocs(rec) {
         ` : ''}
         ${canUpload ? `
           <div class="flex items-center gap-2">
-            <input type="file" id="ed-file-${key}" accept="image/*,application/pdf" class="block w-full text-[11px] text-slate-600">
+            <input type="file" id="ed-file-${key}" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" class="block w-full text-[11px] text-slate-600">
             <button type="button" onclick="handleFamilyUploadDoc('${escapeHtml(rec.id)}', '${key}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-700 cursor-pointer shrink-0">
               📤 Enviar
             </button>
@@ -1025,6 +1032,20 @@ async function callAppsScript(payload) {
 
 function readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
+    const fileNameLower = String(file.name || '').toLowerCase();
+    const mimeLower = String(file.type || '').toLowerCase();
+    if (mimeLower === 'image/webp' || fileNameLower.endsWith('.webp')) {
+      reject(new Error('Arquivos no formato WEBP não são aceitos. Envie em PDF, JPG ou PNG.'));
+      return;
+    }
+    const allowedMimes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+    const allowedExts = ['.pdf', '.jpg', '.jpeg', '.png'];
+    const hasAllowedMime = allowedMimes.includes(mimeLower);
+    const hasAllowedExt = allowedExts.some(ext => fileNameLower.endsWith(ext));
+    if (!hasAllowedMime && !hasAllowedExt) {
+      reject(new Error('Formato de arquivo não permitido. Envie apenas PDF, JPG ou PNG.'));
+      return;
+    }
     if (file.size > 10 * 1024 * 1024) {
       reject(new Error('O arquivo excede o limite de 10 MB. Reduza o tamanho ou tire uma foto com menor resolução.'));
       return;

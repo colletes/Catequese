@@ -229,7 +229,6 @@ function resolveExtension(fileName, mimeType) {
     'image/jpeg': 'jpg',
     'image/jpg': 'jpg',
     'image/png': 'png',
-    'image/webp': 'webp',
     'image/heic': 'heic'
   };
   return map[String(mimeType || '').toLowerCase()] || 'bin';
@@ -254,11 +253,10 @@ function saveBase64FileToDrive(params) {
     'image/jpeg',
     'image/jpg',
     'image/png',
-    'image/webp',
     'image/heic'
   ];
   if (allowedMimes.indexOf(mimeType.toLowerCase()) === -1) {
-    throw new Error('Tipo de arquivo não permitido. Envie PDF, JPG, PNG ou WEBP.');
+    throw new Error('Tipo de arquivo não permitido. Envie apenas PDF, JPG ou PNG (arquivos WEBP não são aceitos).');
   }
 
   const semestre = String(params.semestre || '2027-1').trim();

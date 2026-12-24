@@ -703,10 +703,10 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           const activeId = localStorage.getItem('catequese_active_org_id_v8');
-          if (activeId && parsed[activeId] && Array.isArray(parsed[activeId].stages)) {
+          if (activeId && activeId !== 'org-2028' && parsed[activeId] && Array.isArray(parsed[activeId].stages)) {
             org = parsed[activeId];
           } else {
-            const keys = Object.keys(parsed).sort().reverse();
+            const keys = Object.keys(parsed).filter(k => k !== 'org-2028').sort().reverse();
             for (const k of keys) {
               if (parsed[k] && Array.isArray(parsed[k].stages) && parsed[k].stages.length) {
                 org = parsed[k];
@@ -724,9 +724,10 @@
         const snap = await window.firebaseDb.collection('organograma').get();
         const docs = [];
         snap.forEach(d => docs.push(Object.assign({ id: d.id }, d.data())));
-        // Prioriza 2027, depois 2026, depois qualquer um com stages
+        // Prioriza 2027 (ignora 2028 oculto), depois 2026, depois qualquer um com stages
         docs.sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
         for (const d of docs) {
+          if (d.id === 'org-2028') continue;
           if (Array.isArray(d.stages) && d.stages.length) {
             org = d;
             break;
@@ -955,7 +956,7 @@
             ` : ''}
             <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1">
               <span>${hasFile ? '🔄 Substituir' : '📤 Adicionar'}</span>
-              <input type="file" accept="image/*,application/pdf" class="hidden" onchange="window.DocsEngine.adminUploadDocument('${escapeHtml(row.id)}', '${dt.key}', this)">
+              <input type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" class="hidden" onchange="window.DocsEngine.adminUploadDocument('${escapeHtml(row.id)}', '${dt.key}', this)">
             </label>
           </div>
         </div>
@@ -1240,6 +1241,18 @@
 
   function readFileBase64(file) {
     return new Promise((resolve, reject) => {
+      const fileNameLower = String(file.name || '').toLowerCase();
+      const mimeLower = String(file.type || '').toLowerCase();
+      if (mimeLower === 'image/webp' || fileNameLower.endsWith('.webp')) {
+        reject(new Error('Arquivos WEBP não são aceitos. Envie em PDF, JPG ou PNG.'));
+        return;
+      }
+      const allowedMimes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+      const allowedExts = ['.pdf', '.jpg', '.jpeg', '.png'];
+      if (!allowedMimes.includes(mimeLower) && !allowedExts.some(ext => fileNameLower.endsWith(ext))) {
+        reject(new Error('Formato não permitido. Envie apenas PDF, JPG ou PNG.'));
+        return;
+      }
       if (file.size > 10 * 1024 * 1024) {
         reject(new Error('Arquivo excede 10 MB.'));
         return;
