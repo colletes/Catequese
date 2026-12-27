@@ -282,17 +282,21 @@ function onNascimentoChange() {
   const nasc = (document.getElementById('f-nascimento') || {}).value || '';
   const age = computeAgeFromBirthDate(nasc);
   const wrapMenor = document.getElementById('wrap-menor-mora-com');
+  const wrapContatoPref = document.getElementById('wrap-contato-preferencial');
   const wrapAdulto = document.getElementById('wrap-situacao-afetiva');
   if (age === null) {
     if (wrapMenor) wrapMenor.classList.add('hidden');
+    if (wrapContatoPref) wrapContatoPref.classList.add('hidden');
     if (wrapAdulto) wrapAdulto.classList.add('hidden');
     return;
   }
   if (age < 18) {
     if (wrapMenor) wrapMenor.classList.remove('hidden');
+    if (wrapContatoPref) wrapContatoPref.classList.remove('hidden');
     if (wrapAdulto) wrapAdulto.classList.add('hidden');
   } else {
     if (wrapMenor) wrapMenor.classList.add('hidden');
+    if (wrapContatoPref) wrapContatoPref.classList.add('hidden');
     if (wrapAdulto) wrapAdulto.classList.remove('hidden');
   }
   refreshConditionalDocFields();
@@ -307,8 +311,10 @@ function onMoraComChange() {
 function onSituacaoAfetivaChange() {
   const val = getCheckedRadioValue('f-situacao-afetiva');
   const wrapNoivo = document.getElementById('wrap-noivo-detalhes');
+  const wrapCasOutra = document.getElementById('wrap-casamento-outra-igreja');
   const wrapHist = document.getElementById('wrap-historico-anterior');
   if (wrapNoivo) wrapNoivo.classList.toggle('hidden', val !== 'Noivo(a)');
+  if (wrapCasOutra) wrapCasOutra.classList.toggle('hidden', !val.startsWith('Casado(a) só no Civil'));
   const needsHist = (
     val.startsWith('Divorciado') ||
     val.startsWith('União Estável') ||
@@ -320,8 +326,17 @@ function onSituacaoAfetivaChange() {
 
 function onCasouAntesChange() {
   const val = getCheckedRadioValue('f-casou-antes-religioso');
+  const wrapQual = document.getElementById('wrap-casou-antes-qual-igreja');
   const wrapVinc = document.getElementById('wrap-vinculo-anterior');
+  if (wrapQual) wrapQual.classList.toggle('hidden', val !== 'Sim, em outra Igreja');
   if (wrapVinc) wrapVinc.classList.toggle('hidden', !val.startsWith('Sim'));
+}
+
+function onBatizadoChange() {
+  const val = (document.getElementById('f-batizado') || {}).value || '';
+  const wrapQual = document.getElementById('wrap-batismo-qual-igreja');
+  if (wrapQual) wrapQual.classList.toggle('hidden', val !== 'Sim, em outra Igreja');
+  refreshConditionalDocFields();
 }
 
 // Resolve o nome exato da etapa na configuração ativa do portal (resiliente a pequenas variações de rótulo)
@@ -350,9 +365,9 @@ function resolveConfiguredStageName(canonicalKey) {
   }
 }
 
-// Classificação automática da Etapa IVC conforme De-Para Definitivo (Proposta 2)
+// Classificação automática da Etapa IVC conforme De-Para Definitivo (Proposta 2) — 100% por Idade + 1ª Eucaristia
 // Regra de ouro: NUNCA aloca diretamente em Eucaristia II (mínimo de 2 anos para menores receberem sacramento)
-function classifyIvcStage(nascimentoStr, primeiraEucaristia, historicoCatequese, refDateArg) {
+function classifyIvcStage(nascimentoStr, primeiraEucaristia, refDateArg) {
   const parts = String(nascimentoStr || '').split('-').map(Number);
   if (parts.length !== 3 || parts.some(isNaN)) {
     return { eligible: false, etapa: '', canonicalKey: '', reason: 'Informe uma data de nascimento válida.' };
@@ -365,7 +380,6 @@ function classifyIvcStage(nascimentoStr, primeiraEucaristia, historicoCatequese,
 
   const age = computeAgeFromBirthDate(nascimentoStr, ref);
   const temEucaristia = String(primeiraEucaristia || '') === 'Sim';
-  const hist = String(historicoCatequese || 'nenhuma');
 
   if (age < 7) {
     return {
@@ -394,15 +408,6 @@ function classifyIvcStage(nascimentoStr, primeiraEucaristia, historicoCatequese,
   const qualifiesCrisma13 = (age === 13) && (turns14 <= limit6m || (ref.getFullYear() <= 2027 && turns14 <= june2027Cutoff));
 
   if (age >= 14 || qualifiesCrisma13) {
-    if (hist === 'concluiu_crisma_ano1') {
-      const etapa = resolveConfiguredStageName('crisma_ano2');
-      return {
-        eligible: true,
-        etapa,
-        canonicalKey: 'crisma_ano2',
-        reason: `Jovem (${age} anos) que já concluiu o 1º ano de Crisma Jovem: direcionado para ${etapa} (2º de 2 anos).`
-      };
-    }
     const etapa = resolveConfiguredStageName('crisma_ano1');
     return {
       eligible: true,
@@ -464,25 +469,23 @@ function classifyIvcStage(nascimentoStr, primeiraEucaristia, historicoCatequese,
     };
   }
 
-  if (hist === 'concluiu_ano_a' || age >= 9) {
+  if (age >= 9) {
     const etapa = resolveConfiguredStageName('etapa1_ano_b');
     return {
       eligible: true,
       etapa,
       canonicalKey: 'etapa1_ano_b',
-      reason: hist === 'concluiu_ano_a'
-        ? `Concluinte da Etapa 1 - Ano A: direcionado para ${etapa} (1º de 2 anos para a 1ª Comunhão).`
-        : `Catequizando de ${age} anos (9–10 anos) iniciando a preparação para 1ª Eucaristia: direcionado para ${etapa} (1º de 2 anos; não há ingresso direto em Eucaristia II).`
+      reason: `Catequizando de ${age} anos (9–10 anos) iniciando a preparação para 1ª Eucaristia: direcionado para ${etapa} (1º de 2 anos; não há ingresso direto em Eucaristia II).`
     };
   }
 
-  // 7 a 8 anos iniciante -> Etapa 1 - Ano A
+  // 7 a 8 anos -> Etapa 1 - Ano A
   const etapa = resolveConfiguredStageName('etapa1_ano_a');
   return {
     eligible: true,
     etapa,
     canonicalKey: 'etapa1_ano_a',
-    reason: `Criança de ${age} anos (7–8 anos, iniciante): direcionada automaticamente para ${etapa}.`
+    reason: `Criança de ${age} anos (7–8 anos): direcionada automaticamente para ${etapa}.`
   };
 }
 
@@ -496,10 +499,11 @@ function validateStep3AndProceed() {
   const sexo = (document.getElementById('f-sexo') || {}).value || '';
   const email = ((document.getElementById('f-email') || {}).value || '').trim().toLowerCase();
   const telefone = ((document.getElementById('f-telefone') || {}).value || '').trim();
+  const cep = ((document.getElementById('f-cep') || {}).value || '').replace(/\D/g, '');
   const endereco = ((document.getElementById('f-endereco') || {}).value || '').trim();
   const maeNome = ((document.getElementById('f-mae-nome') || {}).value || '').trim();
+  const batizado = (document.getElementById('f-batizado') || {}).value || 'Não';
   const eucaristia = (document.getElementById('f-eucaristia') || {}).value || 'Não';
-  const historico = (document.getElementById('f-historico-catequese') || {}).value || 'nenhuma';
 
   if (!nome) { showPortalAlert('error', 'Informe o nome completo do catequizando.'); return; }
   if (!semCpf && !isValidCpf(cpfCat)) { showPortalAlert('error', 'CPF do catequizando inválido. Verifique os 11 dígitos ou marque a opção de criança sem CPF.'); return; }
@@ -509,6 +513,7 @@ function validateStep3AndProceed() {
   if (!sexo) { showPortalAlert('error', 'Selecione o sexo do catequizando.'); return; }
   if (!email || !email.includes('@')) { showPortalAlert('error', 'Informe um e-mail principal válido.'); return; }
   if (!telefone) { showPortalAlert('error', 'Informe o telefone / WhatsApp de contato.'); return; }
+  if (!isValidCep(cep)) { showPortalAlert('error', 'Informe um CEP válido com 8 dígitos (ex: 71740-000).'); return; }
   if (!endereco) { showPortalAlert('error', 'Informe o endereço completo.'); return; }
   if (!maeNome) { showPortalAlert('error', 'Informe o nome completo da Mãe.'); return; }
 
@@ -520,6 +525,8 @@ function validateStep3AndProceed() {
       showPortalAlert('error', 'Especifique com quem o catequizando mora no campo "Outros".');
       return;
     }
+    const contatoPref = getCheckedRadioValue('f-contato-preferencial');
+    if (!contatoPref) { showPortalAlert('error', 'Informe qual dos contatos (Mãe, Pai ou Ambos) é o preferencial.'); return; }
   } else if (age !== null && age >= 18) {
     const sit = getCheckedRadioValue('f-situacao-afetiva');
     if (!sit) { showPortalAlert('error', 'Selecione a Situação Afetiva e Matrimonial atual.'); return; }
@@ -527,6 +534,10 @@ function validateStep3AndProceed() {
     if (needsHist) {
       const casouAntes = getCheckedRadioValue('f-casou-antes-religioso');
       if (!casouAntes) { showPortalAlert('error', 'Responda a pergunta de Histórico Anterior sobre casamento religioso anterior.'); return; }
+      if (casouAntes === 'Sim, em outra Igreja' && !((document.getElementById('f-casou-antes-qual-igreja') || {}).value || '').trim()) {
+        showPortalAlert('error', 'Informe em qual igreja foi o casamento anterior.');
+        return;
+      }
       if (casouAntes.startsWith('Sim') && !getCheckedRadioValue('f-vinculo-anterior')) {
         showPortalAlert('error', 'Informe como está o vínculo religioso anterior.');
         return;
@@ -534,8 +545,13 @@ function validateStep3AndProceed() {
     }
   }
 
-  // Classificação automática da Etapa IVC
-  const ivc = classifyIvcStage(nascimento, eucaristia, historico);
+  if (batizado === 'Sim, em outra Igreja' && !((document.getElementById('f-batismo-qual-igreja') || {}).value || '').trim()) {
+    showPortalAlert('error', 'Informe em qual igreja o catequizando foi batizado(a).');
+    return;
+  }
+
+  // Classificação automática da Etapa IVC (100% por Idade + 1ª Eucaristia)
+  const ivc = classifyIvcStage(nascimento, eucaristia);
   if (!ivc.eligible) {
     showPortalAlert('error', '⚠️ ' + escapeHtml(ivc.reason));
     return;
@@ -854,6 +870,17 @@ function toggleSemCpfMode() {
   }
 }
 
+function formatCepInput(input) {
+  let v = String(input.value || '').replace(/\D/g, '').slice(0, 8);
+  if (v.length > 5) v = v.replace(/(\d{5})(\d{1,3})/, '$1-$2');
+  input.value = v;
+}
+
+function isValidCep(cepRaw) {
+  const digits = String(cepRaw || '').replace(/\D/g, '');
+  return digits.length === 8;
+}
+
 function formatCpfInput(input) {
   let v = String(input.value || '').replace(/\D/g, '').slice(0, 11);
   if (v.length > 9) v = v.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4');
@@ -994,6 +1021,12 @@ async function handleSubmitNovaInscricao(e) {
       return;
     }
 
+    const cepDigits = ((document.getElementById('f-cep') || {}).value || '').replace(/\D/g, '');
+    if (!isValidCep(cepDigits)) {
+      showPortalAlert('error', 'Informe um CEP válido com 8 dígitos (ex: 71740-000).');
+      return;
+    }
+
     // Valida obrigatoriedade de Identificação e Comprovante de Residência na inscrição
     const idFileInput = document.getElementById('file-doc-identificacao');
     const resFileInput = document.getElementById('file-doc-residencia');
@@ -1094,11 +1127,15 @@ async function handleSubmitNovaInscricao(e) {
     const age = computeAgeFromBirthDate(nascimento);
     const moraComVal = (age !== null && age < 18) ? getCheckedRadioValue('f-mora-com') : '';
     const moraComOutrosVal = (moraComVal === 'Outros') ? ((document.getElementById('f-mora-com-outros') || {}).value || '').trim() : '';
+    const contatoPreferencialVal = (age !== null && age < 18) ? getCheckedRadioValue('f-contato-preferencial') : '';
     const situacaoAfetivaVal = (age !== null && age >= 18) ? getCheckedRadioValue('f-situacao-afetiva') : '';
     const noivoPrevisaoVal = (situacaoAfetivaVal === 'Noivo(a)') ? ((document.getElementById('f-noivo-previsao') || {}).value || '') : '';
     const noivoEpvmVal = (situacaoAfetivaVal === 'Noivo(a)') ? getCheckedRadioValue('f-noivo-epvm') : '';
+    const casamentoOutraIgrejaVal = situacaoAfetivaVal.startsWith('Casado(a) só no Civil') ? ((document.getElementById('f-casamento-outra-igreja') || {}).value || '').trim() : '';
     const casouAntesVal = (age !== null && age >= 18) ? getCheckedRadioValue('f-casou-antes-religioso') : '';
+    const casouAntesQualIgrejaVal = (casouAntesVal === 'Sim, em outra Igreja') ? ((document.getElementById('f-casou-antes-qual-igreja') || {}).value || '').trim() : '';
     const vinculoAnteriorVal = casouAntesVal.startsWith('Sim') ? getCheckedRadioValue('f-vinculo-anterior') : '';
+    const batismoQualIgrejaVal = (batizado === 'Sim, em outra Igreja') ? ((document.getElementById('f-batismo-qual-igreja') || {}).value || '').trim() : '';
 
     const record = {
       id: inscricaoId,
@@ -1124,12 +1161,16 @@ async function handleSubmitNovaInscricao(e) {
       situacaoAfetiva: situacaoAfetivaVal,
       noivoPrevisao: noivoPrevisaoVal,
       noivoEpvm: noivoEpvmVal,
+      casamentoOutraIgreja: casamentoOutraIgrejaVal,
       casouAntesReligioso: casouAntesVal,
+      casouAntesQualIgreja: casouAntesQualIgrejaVal,
       vinculoAnterior: vinculoAnteriorVal,
       moraCom: moraComVal,
       moraComOutros: moraComOutrosVal,
+      contatoPreferencial: contatoPreferencialVal,
       email,
       telefone: ((document.getElementById('f-telefone') || {}).value || '').trim(),
+      cep: cepDigits.replace(/(\d{5})(\d{3})/, '$1-$2'),
       endereco: ((document.getElementById('f-endereco') || {}).value || '').trim(),
       dizimista: (document.getElementById('f-dizimista') || {}).value || 'Não',
       nomeMae: ((document.getElementById('f-mae-nome') || {}).value || '').trim(),
@@ -1137,6 +1178,7 @@ async function handleSubmitNovaInscricao(e) {
       nomePai: ((document.getElementById('f-pai-nome') || {}).value || '').trim(),
       telefonePai: ((document.getElementById('f-pai-tel') || {}).value || '').trim(),
       batizado,
+      batismoQualIgreja: batismoQualIgrejaVal,
       primeiraEucaristia: eucaristia,
       crismado,
       observacoes: ((document.getElementById('f-obs') || {}).value || '').trim(),
@@ -1463,6 +1505,7 @@ function openFamilyEditor(inscricaoId) {
   document.getElementById('editor-student-meta').textContent = `${rec.etapa} • ${rec.turma} • Semestre ${rec.semestre}`;
   document.getElementById('ed-telefone').value = rec.telefone || '';
   document.getElementById('ed-estado-civil').value = rec.estadoCivil || 'Solteiro(a)';
+  if (document.getElementById('ed-cep')) document.getElementById('ed-cep').value = rec.cep || '';
   document.getElementById('ed-endereco').value = rec.endereco || '';
   document.getElementById('ed-mae-tel').value = rec.telefoneMae || '';
   document.getElementById('ed-pai-tel').value = rec.telefonePai || '';
@@ -1525,6 +1568,7 @@ async function handleSaveFamilyRegistrationData() {
     const updates = {
       telefone: document.getElementById('ed-telefone').value.trim(),
       estadoCivil: document.getElementById('ed-estado-civil').value,
+      cep: ((document.getElementById('ed-cep') || {}).value || '').trim(),
       endereco: document.getElementById('ed-endereco').value.trim(),
       telefoneMae: document.getElementById('ed-mae-tel').value.trim(),
       telefonePai: document.getElementById('ed-pai-tel').value.trim(),

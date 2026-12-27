@@ -312,9 +312,15 @@
               <input type="tel" id="f-telefone" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
             </div>
 
-            <div class="sm:col-span-2">
-              <label for="f-endereco" class="block text-xs font-bold text-slate-700 mb-1.5">Endereço completo *</label>
-              <input type="text" id="f-endereco" placeholder="Quadra, conjunto, lote/casa, bairro/cidade" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="f-cep" class="block text-xs font-bold text-slate-700 mb-1.5">CEP *</label>
+                <input type="text" id="f-cep" inputmode="numeric" maxlength="9" placeholder="00000-000" oninput="formatCepInput(this)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+              </div>
+              <div class="sm:col-span-2">
+                <label for="f-endereco" class="block text-xs font-bold text-slate-700 mb-1.5">Endereço completo *</label>
+                <input type="text" id="f-endereco" placeholder="Quadra, conjunto, lote/casa, bairro/cidade" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+              </div>
             </div>
           </div>
 
@@ -350,8 +356,8 @@
 
             <div class="space-y-2 text-xs sm:text-sm">
               <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
-                <input type="radio" name="f-situacao-afetiva" value="Solteiro(a) (não mora junto)" onchange="onSituacaoAfetivaChange()">
-                <span>Solteiro(a) (não mora junto)</span>
+                <input type="radio" name="f-situacao-afetiva" value="Solteiro(a) (se namorando, não mora junto com namorada(o))" onchange="onSituacaoAfetivaChange()">
+                <span>Solteiro(a) (se namorando, não mora junto com namorada(o))</span>
               </label>
 
               <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
@@ -379,10 +385,16 @@
                 <span>Casado(a) na Igreja Católica</span>
               </label>
 
-              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
-                <input type="radio" name="f-situacao-afetiva" value="Casado(a) só no Civil ou em outra Igreja" onchange="onSituacaoAfetivaChange()">
-                <span>Casado(a) só no Civil ou em outra Igreja</span>
-              </label>
+              <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input type="radio" name="f-situacao-afetiva" value="Casado(a) só no Civil ou em outra Igreja" onchange="onSituacaoAfetivaChange()">
+                  <span>Casado(a) só no Civil ou em outra Igreja</span>
+                </label>
+                <div id="wrap-casamento-outra-igreja" class="hidden pl-6 pt-1">
+                  <label for="f-casamento-outra-igreja" class="block text-[11px] font-bold text-slate-700 mb-1">Se casou em outra Igreja, informe qual igreja:</label>
+                  <input type="text" id="f-casamento-outra-igreja" placeholder="Ex: Igreja Batista, Presbiteriana, etc. (deixe em branco se somente civil)" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white">
+                </div>
+              </div>
 
               <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
                 <input type="radio" name="f-situacao-afetiva" value="União Estável / Morando junto(a)" onchange="onSituacaoAfetivaChange()">
@@ -390,8 +402,8 @@
               </label>
 
               <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
-                <input type="radio" name="f-situacao-afetiva" value="Divorciado(a) / Separado(a) (sem novo relacionamento)" onchange="onSituacaoAfetivaChange()">
-                <span>Divorciado(a) / Separado(a) (sem novo relacionamento)</span>
+                <input type="radio" name="f-situacao-afetiva" value="Divorciado(a) / Separado(a)" onchange="onSituacaoAfetivaChange()">
+                <span>Divorciado(a) / Separado(a)</span>
               </label>
 
               <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
@@ -411,6 +423,11 @@
                   <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-casou-antes-religioso" value="Sim, na Igreja Católica" onchange="onCasouAntesChange()"> Sim, na Igreja Católica</label>
                   <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-casou-antes-religioso" value="Sim, em outra Igreja" onchange="onCasouAntesChange()"> Sim, em outra Igreja</label>
                 </div>
+              </div>
+
+              <div id="wrap-casou-antes-qual-igreja" class="hidden pt-1">
+                <label for="f-casou-antes-qual-igreja" class="block text-[11px] font-bold text-slate-800 mb-1">Em qual igreja foi o casamento anterior? *</label>
+                <input type="text" id="f-casou-antes-qual-igreja" placeholder="Informe o nome da igreja..." class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white">
               </div>
 
               <div id="wrap-vinculo-anterior" class="hidden space-y-1.5 pt-2 border-t border-amber-200/70">
@@ -453,9 +470,25 @@
               <input type="tel" id="f-pai-tel" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
             </div>
           </div>
+
+          <!-- Contato preferencial (exibido apenas para menores de 18 anos) -->
+          <div id="wrap-contato-preferencial" class="hidden border-t border-slate-100 pt-4 space-y-2">
+            <p class="text-xs font-bold text-slate-800">Qual dos contatos acima é o preferencial para avisos da Catequese? *</p>
+            <div class="flex flex-wrap gap-3 text-xs font-semibold">
+              <label class="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-contato-preferencial" value="Mãe"> Mãe
+              </label>
+              <label class="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-contato-preferencial" value="Pai"> Pai
+              </label>
+              <label class="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-contato-preferencial" value="Ambos"> Ambos
+              </label>
+            </div>
+          </div>
         </section>
 
-        <!-- Vida Sacramental & Histórico Catequético (define automaticamente a Etapa IVC) -->
+        <!-- Vida Sacramental & Acolhimento (define automaticamente a Etapa IVC) -->
         <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
           <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
             <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm">5</span>
@@ -468,7 +501,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label for="f-batizado" class="block text-xs font-bold text-slate-700 mb-1.5">É batizado? *</label>
-              <select id="f-batizado" onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+              <select id="f-batizado" onchange="onBatizadoChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
                 <option value="Não">Não</option>
                 <option value="Sim, na Igreja Católica">Sim, na Igreja Católica</option>
                 <option value="Sim, em outra Igreja">Sim, em outra Igreja</option>
@@ -491,14 +524,9 @@
             </div>
           </div>
 
-          <div>
-            <label for="f-historico-catequese" class="block text-xs font-bold text-slate-700 mb-1.5">Já cursou alguma etapa da catequese anteriormente? *</label>
-            <select id="f-historico-catequese" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="nenhuma">Não, é a primeira vez (ou iniciando nova etapa)</option>
-              <option value="concluiu_ano_a">Sim, concluí a Etapa 1 - Ano A (antiga Pré-Eucaristia)</option>
-              <option value="concluiu_crisma_ano1">Sim, concluí o 1º ano de Crisma Jovem (Etapa 3 - Ano A)</option>
-            </select>
-            <p class="text-[11px] text-slate-500 mt-1">Pela norma do IVC (mínimo de 2 anos para menores), novos ingressantes para 1ª Eucaristia iniciam na Etapa 1 - Ano A ou Ano B (não há ingresso direto em Eucaristia II).</p>
+          <div id="wrap-batismo-qual-igreja" class="hidden">
+            <label for="f-batismo-qual-igreja" class="block text-xs font-bold text-slate-700 mb-1.5">Em qual igreja foi batizado(a)? *</label>
+            <input type="text" id="f-batismo-qual-igreja" placeholder="Informe o nome da igreja onde recebeu o Batismo..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
           </div>
 
           <div>
@@ -673,19 +701,25 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Situação Afetiva / Estado Civil</label>
             <select id="ed-estado-civil" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-              <option value="Solteiro(a) (não mora junto)">Solteiro(a) (não mora junto)</option>
+              <option value="Solteiro(a) (se namorando, não mora junto com namorada(o))">Solteiro(a) (se namorando, não mora junto com namorada(o))</option>
               <option value="Noivo(a)">Noivo(a)</option>
               <option value="Casado(a) na Igreja Católica">Casado(a) na Igreja Católica</option>
               <option value="Casado(a) só no Civil ou em outra Igreja">Casado(a) só no Civil ou em outra Igreja</option>
               <option value="União Estável / Morando junto(a)">União Estável / Morando junto(a)</option>
-              <option value="Divorciado(a) / Separado(a) (sem novo relacionamento)">Divorciado(a) / Separado(a) (sem novo relacionamento)</option>
+              <option value="Divorciado(a) / Separado(a)">Divorciado(a) / Separado(a)</option>
               <option value="Viúvo(a)">Viúvo(a)</option>
               <option value="Menor de 18 anos">Menor de 18 anos</option>
             </select>
           </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-bold text-slate-700 mb-1">Endereço completo</label>
-            <input type="text" id="ed-endereco" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">CEP</label>
+              <input type="text" id="ed-cep" inputmode="numeric" maxlength="9" placeholder="00000-000" oninput="formatCepInput(this)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Endereço completo</label>
+              <input type="text" id="ed-endereco" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Telefone da Mãe</label>
@@ -725,6 +759,6 @@
     Pastoral da Catequese — Santuário Imaculado Coração de Maria (Park Way - DF) • Dúvidas: <a href="mailto:catequeseparoquialicm@gmail.com" class="text-[#d4a94f] underline">catequeseparoquialicm@gmail.com</a>
   </footer>
 
-  <script src="inscricao.js?v=20261227-v8"></script>
+  <script src="inscricao.js?v=20261227-v10"></script>
 </body>
 </html>

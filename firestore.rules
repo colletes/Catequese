@@ -182,7 +182,7 @@ service cloud.firestore {
       allow create: if request.resource.data.lgpdAceito == true && request.resource.data.nome is string;
       allow update: if isAuthenticated() || (
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'telefone', 'estadoCivil', 'endereco', 'telefoneMae', 'telefonePai',
+          'telefone', 'estadoCivil', 'cep', 'endereco', 'telefoneMae', 'telefonePai',
           'observacoes', 'documentos', 'pendenciasCount', 'pendentesKeys',
           'statusGeral', 'canceladaEm', 'canceladaPor', 'motivoCancelamento', 'updatedAt'
         ])

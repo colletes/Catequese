@@ -513,9 +513,11 @@ async function main() {
     inscDom.document.getElementById('f-nascimento').value = data.nascimento || '2018-05-10';
     inscDom.document.getElementById('f-sexo').value = data.sexo || 'Feminino';
     inscDom.setRadio('f-mora-com', data.moraCom || 'Ambos');
+    inscDom.setRadio('f-contato-preferencial', data.contatoPreferencial || 'Mãe');
     inscDom.setRadio('f-situacao-afetiva', data.situacaoAfetiva || '');
     inscDom.document.getElementById('f-email').value = data.email;
     inscDom.document.getElementById('f-telefone').value = data.telefone || '61999990001';
+    inscDom.document.getElementById('f-cep').value = data.cep !== undefined ? data.cep : '71740-000';
     inscDom.document.getElementById('f-endereco').value = data.endereco || 'SMPW Quadra 10 Conj 2';
     inscDom.document.getElementById('f-dizimista').value = data.dizimista || 'Não';
     inscDom.document.getElementById('f-mae-nome').value = data.mae || 'Ana Maria Silva';
@@ -569,74 +571,87 @@ async function main() {
     assert.match(res.alertHtml, /CPF do catequizando inválido/i);
   });
 
+  await test('Valida formatação e obrigatoriedade do CEP (8 dígitos)', async () => {
+    const inp = { value: '71740000' };
+    inscSandbox.formatCepInput(inp);
+    assert.equal(inp.value, '71740-000');
+    assert.equal(inscSandbox.isValidCep('71740-000'), true);
+    assert.equal(inscSandbox.isValidCep('7174'), false);
+    assert.equal(inscSandbox.isValidCep(''), false);
+
+    const badCep = await submitEnrollment({
+      nome: 'Teste Sem CEP',
+      cpf: generateValidCpf(8888),
+      email: 'semcep@exemplo.com',
+      cep: '123'
+    });
+    assert.equal(badCep.successVisible, false);
+    assert.match(badCep.alertHtml, /CEP válido com 8 dígitos/i);
+  });
+
   await test('Neutraliza tentativas de XSS via escapeHtml', () => {
     const escaped = inscSandbox.escapeHtml('<script>alert("xss")</script>');
     assert.equal(escaped.includes('<script>'), false);
     assert.equal(escaped, '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
   });
 
-  await test('Classificação automática IVC (classifyIvcStage): todas as faixas etárias e proibição de entrada direta em Eucaristia II', () => {
+  await test('Classificação automática IVC (classifyIvcStage): 100% por Idade + 1ª Eucaristia e sem entrada direta em Eucaristia II', () => {
     const ref = '2027-02-01';
 
     // 6 anos -> bloqueado (mínimo 7 anos)
-    const r6 = inscSandbox.classifyIvcStage('2020-08-01', 'Não', 'nenhuma', ref);
+    const r6 = inscSandbox.classifyIvcStage('2020-08-01', 'Não', ref);
     assert.equal(r6.eligible, false);
 
-    // 7–8 anos iniciante -> Etapa 1 - Ano A
-    const r7 = inscSandbox.classifyIvcStage('2019-05-10', 'Não', 'nenhuma', ref);
+    // 7–8 anos -> Etapa 1 - Ano A
+    const r7 = inscSandbox.classifyIvcStage('2019-05-10', 'Não', ref);
     assert.equal(r7.eligible, true);
     assert.equal(r7.canonicalKey, 'etapa1_ano_a');
 
-    // 8 anos que concluiu Ano A -> Etapa 1 - Ano B (nunca Eucaristia II!)
-    const r8b = inscSandbox.classifyIvcStage('2018-05-10', 'Não', 'concluiu_ano_a', ref);
-    assert.equal(r8b.eligible, true);
-    assert.equal(r8b.canonicalKey, 'etapa1_ano_b');
-
-    // 9–10 anos iniciante sem 1ª Eucaristia -> Etapa 1 - Ano B (nunca Eucaristia II!)
-    const r10 = inscSandbox.classifyIvcStage('2016-05-10', 'Não', 'nenhuma', ref);
+    // 9–10 anos sem 1ª Eucaristia -> Etapa 1 - Ano B (nunca Eucaristia II!)
+    const r10 = inscSandbox.classifyIvcStage('2016-05-10', 'Não', ref);
     assert.equal(r10.eligible, true);
     assert.equal(r10.canonicalKey, 'etapa1_ano_b');
 
     // 11–12 anos sem 1ª Eucaristia -> Etapa 1 - Ano B (turma dedicada 11-12)
-    const r12sem = inscSandbox.classifyIvcStage('2014-06-10', 'Não', 'nenhuma', ref);
+    const r12sem = inscSandbox.classifyIvcStage('2014-06-10', 'Não', ref);
     assert.equal(r12sem.eligible, true);
     assert.equal(r12sem.canonicalKey, 'etapa1_ano_b');
 
     // 11–12 anos COM 1ª Eucaristia -> Perseverança
-    const r12com = inscSandbox.classifyIvcStage('2014-06-10', 'Sim', 'nenhuma', ref);
+    const r12com = inscSandbox.classifyIvcStage('2014-06-10', 'Sim', ref);
     assert.equal(r12com.eligible, true);
     assert.equal(r12com.canonicalKey, 'perseveranca');
 
     // 13 anos fazendo 14 em abril/2027 (até junho/2027) -> Etapa 3 - Ano A (Jovens)
-    const r13ok = inscSandbox.classifyIvcStage('2013-04-15', 'Sim', 'nenhuma', ref);
+    const r13ok = inscSandbox.classifyIvcStage('2013-04-15', 'Sim', ref);
     assert.equal(r13ok.eligible, true);
     assert.equal(r13ok.canonicalKey, 'crisma_ano1');
 
     // 13 anos fazendo 14 em novembro/2027 (após junho/2027) SEM 1ª Eucaristia -> aguardar próximo semestre
-    const r13wait = inscSandbox.classifyIvcStage('2013-11-15', 'Não', 'nenhuma', ref);
+    const r13wait = inscSandbox.classifyIvcStage('2013-11-15', 'Não', ref);
     assert.equal(r13wait.eligible, false);
     assert.match(r13wait.reason, /aguardar o próximo semestre/i);
 
     // 13 anos fazendo 14 em novembro/2027 COM 1ª Eucaristia -> Perseverança
-    const r13pers = inscSandbox.classifyIvcStage('2013-11-15', 'Sim', 'nenhuma', ref);
+    const r13pers = inscSandbox.classifyIvcStage('2013-11-15', 'Sim', ref);
     assert.equal(r13pers.eligible, true);
     assert.equal(r13pers.canonicalKey, 'perseveranca');
 
-    // 15 anos iniciante -> Crisma Ano 1; concluinte Ano 1 -> Crisma Ano 2
-    const r15a = inscSandbox.classifyIvcStage('2011-05-10', 'Sim', 'nenhuma', ref);
-    assert.equal(r15a.canonicalKey, 'crisma_ano1');
-    const r15b = inscSandbox.classifyIvcStage('2011-05-10', 'Sim', 'concluiu_crisma_ano1', ref);
-    assert.equal(r15b.canonicalKey, 'crisma_ano2');
+    // 15 anos -> Crisma Ano 1
+    const r15 = inscSandbox.classifyIvcStage('2011-05-10', 'Sim', ref);
+    assert.equal(r15.canonicalKey, 'crisma_ano1');
 
     // 25 anos -> Adultos
-    const r25 = inscSandbox.classifyIvcStage('2001-06-20', 'Não', 'nenhuma', ref);
+    const r25 = inscSandbox.classifyIvcStage('2001-06-20', 'Não', ref);
     assert.equal(r25.eligible, true);
     assert.equal(r25.canonicalKey, 'adultos');
 
-    // Garante que Termo IVC em inscricao.html especifica confissões para todos os já batizados
+    // Verifica textos atualizados em inscricao.html
     const inscHtml = fs.readFileSync(path.join(ROOT, 'inscricao.html'), 'utf8');
     assert.ok(inscHtml.includes('para todos os já batizados'), 'Termo IVC deve especificar confissões para todos os já batizados');
-    assert.equal(inscHtml.includes('(no caso dos adultos)'), false, 'Texto antigo "(no caso dos adultos)" não deve mais existir no Termo IVC');
+    assert.ok(inscHtml.includes('Solteiro(a) (se namorando, não mora junto com namorada(o))'), 'Novo texto de Solteiro(a) deve estar presente');
+    assert.equal(inscHtml.includes('(sem novo relacionamento)'), false, 'Obs antiga de divorciado deve ter sido removida');
+    assert.equal(inscHtml.includes('f-historico-catequese'), false, 'Pergunta "já cursou alguma etapa" deve ter sido removida');
   });
 
   await test('Validação de idade RICA (regra dos 13 anos / 6 meses e Adultos 18+)', () => {
@@ -772,16 +787,18 @@ async function main() {
   });
 
   await test('Wizard Página 2 (Termo IVC) e Página 3 (condicional <18 Mora Com vs >=18 Situação Afetiva)', () => {
-    // Menor de 18 -> mostra Mora Com e esconde Situação Afetiva
+    // Menor de 18 -> mostra Mora Com + Contato Preferencial e esconde Situação Afetiva
     inscDom.document.getElementById('f-nascimento').value = '2016-04-10';
     inscSandbox.onNascimentoChange();
     assert.equal(inscDom.document.getElementById('wrap-menor-mora-com').classList.contains('hidden'), false);
+    assert.equal(inscDom.document.getElementById('wrap-contato-preferencial').classList.contains('hidden'), false);
     assert.equal(inscDom.document.getElementById('wrap-situacao-afetiva').classList.contains('hidden'), true);
 
-    // Maior de 18 -> esconde Mora Com e mostra Situação Afetiva
+    // Maior de 18 -> esconde Mora Com + Contato Preferencial e mostra Situação Afetiva
     inscDom.document.getElementById('f-nascimento').value = '1995-04-10';
     inscSandbox.onNascimentoChange();
     assert.equal(inscDom.document.getElementById('wrap-menor-mora-com').classList.contains('hidden'), true);
+    assert.equal(inscDom.document.getElementById('wrap-contato-preferencial').classList.contains('hidden'), true);
     assert.equal(inscDom.document.getElementById('wrap-situacao-afetiva').classList.contains('hidden'), false);
 
     // Noivo(a) revela detalhes de previsão + EPVM
@@ -790,13 +807,19 @@ async function main() {
     assert.equal(inscDom.document.getElementById('wrap-noivo-detalhes').classList.contains('hidden'), false);
     assert.equal(inscDom.document.getElementById('wrap-historico-anterior').classList.contains('hidden'), true);
 
-    // União Estável revela Histórico Anterior e subpergunta de vínculo ao marcar Sim
+    // União Estável revela Histórico Anterior e "Sim, em outra Igreja" revela campo "qual igreja" + vínculo
     inscDom.setRadio('f-situacao-afetiva', 'União Estável / Morando junto(a)');
     inscSandbox.onSituacaoAfetivaChange();
     assert.equal(inscDom.document.getElementById('wrap-historico-anterior').classList.contains('hidden'), false);
-    inscDom.setRadio('f-casou-antes-religioso', 'Sim, na Igreja Católica');
+    inscDom.setRadio('f-casou-antes-religioso', 'Sim, em outra Igreja');
     inscSandbox.onCasouAntesChange();
+    assert.equal(inscDom.document.getElementById('wrap-casou-antes-qual-igreja').classList.contains('hidden'), false);
     assert.equal(inscDom.document.getElementById('wrap-vinculo-anterior').classList.contains('hidden'), false);
+
+    // Batismo "Sim, em outra Igreja" revela campo "qual igreja"
+    inscDom.document.getElementById('f-batizado').value = 'Sim, em outra Igreja';
+    inscSandbox.onBatizadoChange();
+    assert.equal(inscDom.document.getElementById('wrap-batismo-qual-igreja').classList.contains('hidden'), false);
   });
 
   // ==========================================================================
