@@ -19,12 +19,13 @@ if (!firebase.apps.length) {
 const publicDb = firebase.firestore();
 
 const DOC_TYPES_DEF = [
-  { key: 'identificacao', label: 'Documento de Identificação (RG ou Certidão de Nascimento)', requiredBase: true, help: 'Frente e verso legíveis.' },
-  { key: 'residencia', label: 'Comprovante de Residência', requiredBase: true, help: 'Conta de água, luz, telefone ou similar recente.' },
-  { key: 'batismo', label: 'Certidão de Batismo', requiredBase: false, help: 'Obrigatório para quem declarou ser batizado na Igreja Católica.' },
-  { key: 'eucaristia', label: 'Certidão de Primeira Comunhão', requiredBase: false, help: 'Obrigatório para Crisma e Adultos que já receberam o sacramento.' },
-  { key: 'pagamento', label: 'Comprovante de Pagamento', requiredBase: true, help: 'Comprovante da taxa de inscrição da catequese.' },
-  { key: 'casamento', label: 'Certidão de Casamento Religioso', requiredBase: false, help: 'Para Adultos casados na Igreja Católica Apostólica Romana.' }
+  { key: 'identificacao', label: 'Documento de Identificação', requiredBase: true, requiredOnSubmit: true, help: 'RG ou CNH. Caso não tenha nenhum dos dois, Certidão de Nascimento (frente e verso legíveis).' },
+  { key: 'residencia', label: 'Comprovante de Residência', requiredBase: true, requiredOnSubmit: true, help: 'Conta de água, luz, telefone ou similar recente.' },
+  { key: 'batismo', label: 'Certidão de Batismo', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante do Sacramento do Batismo.' },
+  { key: 'eucaristia', label: 'Certidão de Primeira Comunhão', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante da Primeira Eucaristia.' },
+  { key: 'crisma', label: 'Certidão de Crisma', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante do Sacramento da Crisma.' },
+  { key: 'casamento', label: 'Certidão de Matrimônio na Igreja Católica', requiredBase: false, requiredOnSubmit: false, help: 'Para catequizandos casados na Igreja Católica Apostólica Romana.' },
+  { key: 'pagamento', label: 'Comprovante de Pagamento (PIX)', requiredBase: true, requiredOnSubmit: false, help: '⚠️ O comprovante do PIX deve conter na mensagem/descrição o nome completo do catequizando.' }
 ];
 
 // Estado global do portal público
@@ -154,7 +155,8 @@ function getDefaultEtapasFallback() {
 // NAVEGAÇÃO ENTRE MODOS & ALERTAS
 // ============================================================================
 
-let boasVindasAceito = false;
+let currentWizardStep = 1;
+let ivcTermReadComplete = false;
 
 function toggleBoasVindasProceed() {
   const cb = document.getElementById('f-boas-vindas-acordo');
@@ -162,26 +164,225 @@ function toggleBoasVindasProceed() {
   if (btn) btn.disabled = !(cb && cb.checked);
 }
 
-function prosseguirParaFormularioInscricao() {
-  const cb = document.getElementById('f-boas-vindas-acordo');
-  if (!cb || !cb.checked) {
-    showPortalAlert('warning', 'Marque a opção "De acordo" para prosseguir para o formulário de inscrição.');
-    return;
+function checkIvcTermScroll() {
+  const box = document.getElementById('ivc-term-scroll-box');
+  if (!box) return;
+  const reachedBottom = (box.scrollTop + box.clientHeight) >= (box.scrollHeight - 12);
+  if (reachedBottom) {
+    markIvcTermAsRead();
   }
+}
+
+function markIvcTermAsRead() {
+  ivcTermReadComplete = true;
+  const cb = document.getElementById('f-termo-ivc');
+  const badge = document.getElementById('ivc-read-badge');
+  if (cb) cb.disabled = false;
+  if (badge) {
+    badge.textContent = '✅ Leitura concluída';
+    badge.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 shrink-0';
+  }
+  updateStep2ProceedState();
+}
+
+function updateStep2ProceedState() {
+  const lgpd = document.getElementById('f-lgpd');
+  const ivc = document.getElementById('f-termo-ivc');
+  const btn = document.getElementById('btn-step2-next');
+  const ok = Boolean(lgpd && lgpd.checked && ivc && ivc.checked && ivcTermReadComplete);
+  if (btn) btn.disabled = !ok;
+}
+
+function updateProgressBar(step) {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById('prog-step-' + i);
+    if (!el) continue;
+    if (i === step) {
+      el.className = 'rounded-xl py-2 px-1 text-[11px] font-bold bg-slate-900 text-white shadow-xs';
+    } else if (i < step) {
+      el.className = 'rounded-xl py-2 px-1 text-[11px] font-bold bg-emerald-100 text-emerald-800';
+    } else {
+      el.className = 'rounded-xl py-2 px-1 text-[11px] font-bold bg-slate-100 text-slate-500';
+    }
+  }
+}
+
+function goToWizardStep(step) {
   hidePortalAlert();
-  boasVindasAceito = true;
-  const secBoas = document.getElementById('section-boas-vindas-inscricao');
+  if (step === 2) {
+    const cb1 = document.getElementById('f-boas-vindas-acordo');
+    if (!cb1 || !cb1.checked) {
+      showPortalAlert('warning', 'Marque a opção "De acordo" para prosseguir.');
+      return;
+    }
+  }
+  if (step === 3) {
+    const lgpd = document.getElementById('f-lgpd');
+    const ivc = document.getElementById('f-termo-ivc');
+    if (!lgpd || !lgpd.checked || !ivc || !ivc.checked || !ivcTermReadComplete) {
+      showPortalAlert('warning', 'Leia integralmente o Termo IVC até o final e aceite ambos os termos (LGPD e IVC) para prosseguir.');
+      return;
+    }
+  }
+
+  currentWizardStep = step;
+  const s1 = document.getElementById('wizard-step-1');
   const formNova = document.getElementById('form-nova-inscricao');
-  if (secBoas) secBoas.classList.add('hidden');
-  if (formNova) formNova.classList.remove('hidden');
+  const s2 = document.getElementById('wizard-step-2');
+  const s3 = document.getElementById('wizard-step-3');
+  const s4 = document.getElementById('wizard-step-4');
+
+  if (s1) s1.classList.toggle('hidden', step !== 1);
+  if (formNova) formNova.classList.toggle('hidden', step === 1);
+  if (s2) s2.classList.toggle('hidden', step !== 2);
+  if (s3) s3.classList.toggle('hidden', step !== 3);
+  if (s4) s4.classList.toggle('hidden', step !== 4);
+
+  updateProgressBar(step);
+
+  if (step === 2) {
+    setTimeout(() => {
+      const box = document.getElementById('ivc-term-scroll-box');
+      if (box && box.scrollHeight <= box.clientHeight + 12) {
+        markIvcTermAsRead();
+      }
+    }, 50);
+  }
+  if (step === 4) {
+    refreshConditionalDocFields();
+  }
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
 
+function getCheckedRadioValue(name) {
+  if (typeof document.querySelector === 'function') {
+    const el = document.querySelector(`input[name="${name}"]:checked`);
+    return el ? el.value : '';
+  }
+  return '';
+}
+
+function computeAgeFromBirthDate(nascimentoStr, refDateArg) {
+  if (!nascimentoStr) return null;
+  const parts = String(nascimentoStr).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  const dob = new Date(parts[0], parts[1] - 1, parts[2]);
+  const ref = refDateArg ? new Date(refDateArg) : new Date();
+  if (isNaN(dob.getTime())) return null;
+  let age = ref.getFullYear() - dob.getFullYear();
+  const mDiff = ref.getMonth() - dob.getMonth();
+  if (mDiff < 0 || (mDiff === 0 && ref.getDate() < dob.getDate())) age--;
+  return age;
+}
+
+function onNascimentoChange() {
+  refreshAgeValidationHint();
+  const nasc = (document.getElementById('f-nascimento') || {}).value || '';
+  const age = computeAgeFromBirthDate(nasc);
+  const wrapMenor = document.getElementById('wrap-menor-mora-com');
+  const wrapAdulto = document.getElementById('wrap-situacao-afetiva');
+  if (age === null) {
+    if (wrapMenor) wrapMenor.classList.add('hidden');
+    if (wrapAdulto) wrapAdulto.classList.add('hidden');
+    return;
+  }
+  if (age < 18) {
+    if (wrapMenor) wrapMenor.classList.remove('hidden');
+    if (wrapAdulto) wrapAdulto.classList.add('hidden');
+  } else {
+    if (wrapMenor) wrapMenor.classList.add('hidden');
+    if (wrapAdulto) wrapAdulto.classList.remove('hidden');
+  }
+  refreshConditionalDocFields();
+}
+
+function onMoraComChange() {
+  const val = getCheckedRadioValue('f-mora-com');
+  const wrapOutros = document.getElementById('wrap-mora-com-outros');
+  if (wrapOutros) wrapOutros.classList.toggle('hidden', val !== 'Outros');
+}
+
+function onSituacaoAfetivaChange() {
+  const val = getCheckedRadioValue('f-situacao-afetiva');
+  const wrapNoivo = document.getElementById('wrap-noivo-detalhes');
+  const wrapHist = document.getElementById('wrap-historico-anterior');
+  if (wrapNoivo) wrapNoivo.classList.toggle('hidden', val !== 'Noivo(a)');
+  const needsHist = (
+    val.startsWith('Divorciado') ||
+    val.startsWith('União Estável') ||
+    val.startsWith('Casado(a) só no Civil')
+  );
+  if (wrapHist) wrapHist.classList.toggle('hidden', !needsHist);
+  refreshConditionalDocFields();
+}
+
+function onCasouAntesChange() {
+  const val = getCheckedRadioValue('f-casou-antes-religioso');
+  const wrapVinc = document.getElementById('wrap-vinculo-anterior');
+  if (wrapVinc) wrapVinc.classList.toggle('hidden', !val.startsWith('Sim'));
+}
+
+function validateStep3AndProceed() {
+  hidePortalAlert();
+  const etapa = (document.getElementById('f-etapa') || {}).value || '';
+  const horario = (document.getElementById('f-horario') || {}).value || '';
+  const nome = ((document.getElementById('f-nome') || {}).value || '').trim();
+  const semCpf = Boolean((document.getElementById('f-sem-cpf') || {}).checked);
+  const cpfCat = ((document.getElementById('f-cpf') || {}).value || '').replace(/\D/g, '');
+  const cpfResp = ((document.getElementById('f-cpf-resp') || {}).value || '').replace(/\D/g, '');
+  const nascimento = (document.getElementById('f-nascimento') || {}).value || '';
+  const sexo = (document.getElementById('f-sexo') || {}).value || '';
+  const email = ((document.getElementById('f-email') || {}).value || '').trim().toLowerCase();
+  const telefone = ((document.getElementById('f-telefone') || {}).value || '').trim();
+  const endereco = ((document.getElementById('f-endereco') || {}).value || '').trim();
+  const maeNome = ((document.getElementById('f-mae-nome') || {}).value || '').trim();
+
+  if (!etapa || !horario) { showPortalAlert('error', 'Selecione a etapa e o dia/horário desejado.'); return; }
+  if (!nome) { showPortalAlert('error', 'Informe o nome completo do catequizando.'); return; }
+  if (!semCpf && !isValidCpf(cpfCat)) { showPortalAlert('error', 'CPF do catequizando inválido. Verifique os 11 dígitos ou marque a opção de criança sem CPF.'); return; }
+  if (semCpf && !isValidCpf(cpfResp)) { showPortalAlert('error', 'CPF do responsável inválido. Verifique os 11 dígitos.'); return; }
+  if (!nascimento) { showPortalAlert('error', 'Informe a data de nascimento.'); return; }
+
+  const ageCheck = validateAgeForEtapa(etapa, nascimento);
+  if (ageCheck.blocking) { showPortalAlert('error', '⚠️ ' + escapeHtml(ageCheck.message)); return; }
+
+  if (!sexo) { showPortalAlert('error', 'Selecione o sexo do catequizando.'); return; }
+  if (!email || !email.includes('@')) { showPortalAlert('error', 'Informe um e-mail principal válido.'); return; }
+  if (!telefone) { showPortalAlert('error', 'Informe o telefone / WhatsApp de contato.'); return; }
+  if (!endereco) { showPortalAlert('error', 'Informe o endereço completo.'); return; }
+  if (!maeNome) { showPortalAlert('error', 'Informe o nome completo da Mãe.'); return; }
+
+  const age = computeAgeFromBirthDate(nascimento);
+  if (age !== null && age < 18) {
+    const moraCom = getCheckedRadioValue('f-mora-com');
+    if (!moraCom) { showPortalAlert('error', 'Informe com quem o catequizando mora.'); return; }
+    if (moraCom === 'Outros' && !((document.getElementById('f-mora-com-outros') || {}).value || '').trim()) {
+      showPortalAlert('error', 'Especifique com quem o catequizando mora no campo "Outros".');
+      return;
+    }
+  } else if (age !== null && age >= 18) {
+    const sit = getCheckedRadioValue('f-situacao-afetiva');
+    if (!sit) { showPortalAlert('error', 'Selecione a Situação Afetiva e Matrimonial atual.'); return; }
+    const needsHist = (sit.startsWith('Divorciado') || sit.startsWith('União Estável') || sit.startsWith('Casado(a) só no Civil'));
+    if (needsHist) {
+      const casouAntes = getCheckedRadioValue('f-casou-antes-religioso');
+      if (!casouAntes) { showPortalAlert('error', 'Responda a pergunta de Histórico Anterior sobre casamento religioso anterior.'); return; }
+      if (casouAntes.startsWith('Sim') && !getCheckedRadioValue('f-vinculo-anterior')) {
+        showPortalAlert('error', 'Informe como está o vínculo religioso anterior.');
+        return;
+      }
+    }
+  }
+
+  goToWizardStep(4);
+}
+
 function switchPortalMode(mode) {
   hidePortalAlert();
-  const secBoas = document.getElementById('section-boas-vindas-inscricao');
+  const progBar = document.getElementById('wizard-progress-bar');
+  const s1 = document.getElementById('wizard-step-1');
   const formNova = document.getElementById('form-nova-inscricao');
   const secSucesso = document.getElementById('section-sucesso-inscricao');
   const secAtualizar = document.getElementById('section-atualizar-inscricao');
@@ -195,18 +396,14 @@ function switchPortalMode(mode) {
       showPortalAlert('warning', 'O período de novas inscrições está fechado. Você ainda pode atualizar uma inscrição existente.');
       return;
     }
-    if (boasVindasAceito) {
-      if (secBoas) secBoas.classList.add('hidden');
-      formNova.classList.remove('hidden');
-    } else {
-      if (secBoas) secBoas.classList.remove('hidden');
-      formNova.classList.add('hidden');
-    }
+    if (progBar) progBar.classList.remove('hidden');
     secAtualizar.classList.add('hidden');
+    goToWizardStep(currentWizardStep || 1);
     btnNova.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-xs cursor-pointer';
     btnAtualizar.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
   } else {
-    if (secBoas) secBoas.classList.add('hidden');
+    if (progBar) progBar.classList.add('hidden');
+    if (s1) s1.classList.add('hidden');
     formNova.classList.add('hidden');
     secAtualizar.classList.remove('hidden');
     btnAtualizar.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-xs cursor-pointer';
@@ -510,37 +707,57 @@ function isValidCpf(cpfRaw) {
   return rev === parseInt(cpf.charAt(10), 10);
 }
 
-function getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil) {
+function getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil, crismado) {
   const keys = ['identificacao', 'residencia', 'pagamento'];
-  const etapaLower = String(etapa || '').toLowerCase();
 
-  if (String(batizado || '').toLowerCase().includes('católica')) {
+  if (String(batizado || '').toLowerCase().startsWith('sim')) {
     keys.push('batismo');
   }
-  if ((etapaLower.includes('crisma') || etapaLower.includes('etapa 3') || etapaLower.includes('adulto')) && String(eucaristia || '') === 'Sim') {
+  if (String(eucaristia || '') === 'Sim') {
     keys.push('eucaristia');
   }
-  if (etapaLower.includes('adulto') && String(estadoCivil || '').toLowerCase().includes('igreja católica')) {
+  if (String(crismado || '').toLowerCase().startsWith('sim')) {
+    keys.push('crisma');
+  }
+  if (String(estadoCivil || '').toLowerCase().includes('igreja católica')) {
     keys.push('casamento');
   }
   return keys;
 }
 
-function refreshConditionalDocFields() {
-  const etapa = document.getElementById('f-etapa').value;
-  const batizado = document.getElementById('f-batizado').value;
-  const eucaristia = document.getElementById('f-eucaristia').value;
-  const estadoCivil = document.getElementById('f-estado-civil').value;
+function getCurrentEstadoCivilOrSituacao() {
+  const sit = getCheckedRadioValue('f-situacao-afetiva');
+  if (sit) return sit;
+  const legacyEl = document.getElementById('f-estado-civil');
+  if (legacyEl && legacyEl.value) return legacyEl.value;
+  const nasc = (document.getElementById('f-nascimento') || {}).value || '';
+  const age = computeAgeFromBirthDate(nasc);
+  return (age !== null && age < 18) ? 'Menor de 18 anos' : '';
+}
 
-  const applicable = getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil);
+function refreshConditionalDocFields() {
+  const etapa = (document.getElementById('f-etapa') || {}).value || '';
+  const batizado = (document.getElementById('f-batizado') || {}).value || '';
+  const eucaristia = (document.getElementById('f-eucaristia') || {}).value || '';
+  const crismado = (document.getElementById('f-crismado') || {}).value || '';
+  const estadoCivil = getCurrentEstadoCivilOrSituacao();
+
+  const applicable = getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil, crismado);
   const grid = document.getElementById('docs-upload-grid');
+  if (!grid) return;
 
   grid.innerHTML = applicable.map(key => {
     const def = DOC_TYPES_DEF.find(d => d.key === key);
+    const reqBadge = def.requiredOnSubmit
+      ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">Obrigatório</span>'
+      : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Comprovante</span>';
     return `
-      <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/70 space-y-2">
-        <label for="file-doc-${key}" class="block text-xs font-bold text-slate-900">${escapeHtml(def.label)}</label>
-        <p class="text-[11px] text-slate-500">${escapeHtml(def.help)}</p>
+      <div class="border ${def.requiredOnSubmit ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200 bg-slate-50/70'} rounded-2xl p-4 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <label for="file-doc-${key}" class="block text-xs font-bold text-slate-900">${escapeHtml(def.label)}${def.requiredOnSubmit ? ' *' : ''}</label>
+          ${reqBadge}
+        </div>
+        <p class="text-[11px] text-slate-600">${escapeHtml(def.help)}</p>
         <input type="file" id="file-doc-${key}" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-700 cursor-pointer">
         <p id="file-status-${key}" class="text-[11px] text-slate-500">Formatos aceitos: PDF, JPG ou PNG.</p>
       </div>
@@ -607,6 +824,16 @@ async function handleSubmitNovaInscricao(e) {
       return;
     }
 
+    // Valida obrigatoriedade de Identificação e Comprovante de Residência na inscrição
+    const idFileInput = document.getElementById('file-doc-identificacao');
+    const resFileInput = document.getElementById('file-doc-residencia');
+    const hasIdFile = Boolean(idFileInput && idFileInput.files && idFileInput.files[0]);
+    const hasResFile = Boolean(resFileInput && resFileInput.files && resFileInput.files[0]);
+    if (!hasIdFile || !hasResFile) {
+      showPortalAlert('error', '⚠️ Para concluir a inscrição, é obrigatório anexar o <strong>Documento de Identificação (RG, CNH ou Certidão de Nascimento)</strong> e o <strong>Comprovante de Residência</strong>.');
+      return;
+    }
+
     btn.disabled = true;
     btn.innerHTML = '⏳ Verificando duplicidade e enviando documentos...';
 
@@ -635,10 +862,11 @@ async function handleSubmitNovaInscricao(e) {
     const alloc = await reserveBalancedSlotTransaction(etapa, horario);
 
     // 3. Processa uploads de documentos via Google Apps Script (se anexados)
-    const batizado = document.getElementById('f-batizado').value;
-    const eucaristia = document.getElementById('f-eucaristia').value;
-    const estadoCivil = document.getElementById('f-estado-civil').value;
-    const applicableKeys = getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil);
+    const batizado = (document.getElementById('f-batizado') || {}).value || 'Não';
+    const eucaristia = (document.getElementById('f-eucaristia') || {}).value || 'Não';
+    const crismado = (document.getElementById('f-crismado') || {}).value || 'Não';
+    const estadoCivil = getCurrentEstadoCivilOrSituacao();
+    const applicableKeys = getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil, crismado);
 
     const documentos = {};
     const pendentes = [];
@@ -693,12 +921,23 @@ async function handleSubmitNovaInscricao(e) {
     const inscricaoId = `insc_${semestre.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}_${randSuffix}`;
     const nowIso = new Date().toISOString();
 
+    const age = computeAgeFromBirthDate(nascimento);
+    const moraComVal = (age !== null && age < 18) ? getCheckedRadioValue('f-mora-com') : '';
+    const moraComOutrosVal = (moraComVal === 'Outros') ? ((document.getElementById('f-mora-com-outros') || {}).value || '').trim() : '';
+    const situacaoAfetivaVal = (age !== null && age >= 18) ? getCheckedRadioValue('f-situacao-afetiva') : '';
+    const noivoPrevisaoVal = (situacaoAfetivaVal === 'Noivo(a)') ? ((document.getElementById('f-noivo-previsao') || {}).value || '') : '';
+    const noivoEpvmVal = (situacaoAfetivaVal === 'Noivo(a)') ? getCheckedRadioValue('f-noivo-epvm') : '';
+    const casouAntesVal = (age !== null && age >= 18) ? getCheckedRadioValue('f-casou-antes-religioso') : '';
+    const vinculoAnteriorVal = casouAntesVal.startsWith('Sim') ? getCheckedRadioValue('f-vinculo-anterior') : '';
+
     const record = {
       id: inscricaoId,
       semestre,
       dedupeKey,
       lgpdAceito: true,
       lgpdAceitoEm: nowIso,
+      termoIvcAceito: true,
+      termoIvcAceitoEm: nowIso,
       etapa,
       horario,
       turma: alloc.turma,
@@ -710,20 +949,27 @@ async function handleSubmitNovaInscricao(e) {
       cpf: semCpf ? '' : cpfCat,
       cpfResponsavel: semCpf ? cpfResp : '',
       dataNascimento: nascimento,
-      sexo: document.getElementById('f-sexo').value,
+      sexo: (document.getElementById('f-sexo') || {}).value || '',
       estadoCivil,
+      situacaoAfetiva: situacaoAfetivaVal,
+      noivoPrevisao: noivoPrevisaoVal,
+      noivoEpvm: noivoEpvmVal,
+      casouAntesReligioso: casouAntesVal,
+      vinculoAnterior: vinculoAnteriorVal,
+      moraCom: moraComVal,
+      moraComOutros: moraComOutrosVal,
       email,
-      telefone: document.getElementById('f-telefone').value.trim(),
-      endereco: document.getElementById('f-endereco').value.trim(),
-      dizimista: document.getElementById('f-dizimista').value,
-      nomeMae: document.getElementById('f-mae-nome').value.trim(),
-      telefoneMae: document.getElementById('f-mae-tel').value.trim(),
-      nomePai: document.getElementById('f-pai-nome').value.trim(),
-      telefonePai: document.getElementById('f-pai-tel').value.trim(),
+      telefone: ((document.getElementById('f-telefone') || {}).value || '').trim(),
+      endereco: ((document.getElementById('f-endereco') || {}).value || '').trim(),
+      dizimista: (document.getElementById('f-dizimista') || {}).value || 'Não',
+      nomeMae: ((document.getElementById('f-mae-nome') || {}).value || '').trim(),
+      telefoneMae: ((document.getElementById('f-mae-tel') || {}).value || '').trim(),
+      nomePai: ((document.getElementById('f-pai-nome') || {}).value || '').trim(),
+      telefonePai: ((document.getElementById('f-pai-tel') || {}).value || '').trim(),
       batizado,
       primeiraEucaristia: eucaristia,
-      crismado: document.getElementById('f-crismado').value,
-      observacoes: document.getElementById('f-obs').value.trim(),
+      crismado,
+      observacoes: ((document.getElementById('f-obs') || {}).value || '').trim(),
       documentos,
       pendenciasCount: pendentes.length,
       pendentesKeys: pendentes,
@@ -882,7 +1128,9 @@ function renderSuccessScreen(record, pendentes) {
 function resetFormForAnotherChild() {
   document.getElementById('form-nova-inscricao').reset();
   toggleSemCpfMode();
+  onNascimentoChange();
   refreshConditionalDocFields();
+  currentWizardStep = 3;
   switchPortalMode('nova');
 }
 

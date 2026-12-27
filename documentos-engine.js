@@ -7,12 +7,13 @@
   'use strict';
 
   const DOC_TYPES = [
-    { key: 'identificacao', short: 'ID/Cert.', label: 'Documento de Identificação (RG/Certidão)' },
+    { key: 'identificacao', short: 'ID/CNH', label: 'Documento de Identificação (RG, CNH ou Certidão)' },
     { key: 'residencia', short: 'Resid.', label: 'Comprovante de Residência' },
     { key: 'batismo', short: 'Batismo', label: 'Certidão de Batismo' },
     { key: 'eucaristia', short: '1ª Euc.', label: 'Certidão de 1ª Comunhão' },
-    { key: 'pagamento', short: 'Pagto', label: 'Comprovante de Pagamento' },
-    { key: 'casamento', short: 'Casam.', label: 'Certidão de Casamento Religioso' }
+    { key: 'crisma', short: 'Crisma', label: 'Certidão de Crisma' },
+    { key: 'casamento', short: 'Matrim.', label: 'Certidão de Matrimônio na Igreja Católica' },
+    { key: 'pagamento', short: 'PIX', label: 'Comprovante de Pagamento (PIX)' }
   ];
 
   const state = {

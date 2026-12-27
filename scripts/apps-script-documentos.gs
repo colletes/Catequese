@@ -42,17 +42,19 @@ const DOC_TYPE_LABELS = {
   residencia: 'Comprovante_Residencia',
   batismo: 'Certidao_Batismo',
   eucaristia: 'Certidao_Primeira_Comunhao',
+  crisma: 'Certidao_Crisma',
   pagamento: 'Comprovante_Pagamento',
-  casamento: 'Certidao_Casamento'
+  casamento: 'Certidao_Matrimonio'
 };
 
 const DOC_TYPE_HUMAN = {
-  identificacao: 'Documento de Identificação (RG ou Certidão de Nascimento)',
+  identificacao: 'Documento de Identificação (RG, CNH ou Certidão de Nascimento)',
   residencia: 'Comprovante de Residência',
   batismo: 'Certidão de Batismo',
   eucaristia: 'Certidão de Primeira Comunhão',
-  pagamento: 'Comprovante de Pagamento',
-  casamento: 'Certidão de Casamento Religioso'
+  crisma: 'Certidão de Crisma',
+  pagamento: 'Comprovante de Pagamento (PIX)',
+  casamento: 'Certidão de Matrimônio na Igreja Católica'
 };
 
 // ============================================================================

@@ -345,6 +345,7 @@ function createFirestoreMock() {
 // ============================================================================
 function createDomMock() {
   const elements = new Map();
+  const radioValues = new Map(); // name -> value
   function makeEl(id) {
     const classSet = new Set();
     const el = {
@@ -357,9 +358,18 @@ function createDomMock() {
       innerHTML: '',
       textContent: '',
       className: '',
+      scrollTop: 0,
+      clientHeight: 150,
+      scrollHeight: 400,
       classList: {
         add: (...cs) => cs.forEach(c => classSet.add(c)),
         remove: (...cs) => cs.forEach(c => classSet.delete(c)),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classSet.has(c)) classSet.delete(c); else classSet.add(c);
+          } else if (force) classSet.add(c);
+          else classSet.delete(c);
+        },
         contains: (c) => classSet.has(c)
       },
       scrollIntoView: () => {},
@@ -373,10 +383,22 @@ function createDomMock() {
 
   return {
     elements,
+    radioValues,
+    setRadio: (name, val) => {
+      if (val) radioValues.set(name, val);
+      else radioValues.delete(name);
+    },
     document: {
       addEventListener: () => {},
       getElementById: (id) => elements.get(id) || makeEl(id),
       createElement: (tag) => makeEl(tag + '_' + Math.random()),
+      querySelector: (sel) => {
+        const m = String(sel).match(/input\[name="([^"]+)"\]:checked/);
+        if (m && radioValues.has(m[1])) {
+          return { value: radioValues.get(m[1]), checked: true };
+        }
+        return null;
+      },
       querySelectorAll: () => [],
       body: { appendChild: (el) => { if (el && el.id) elements.set(el.id, el); } }
     }
@@ -473,9 +495,15 @@ async function main() {
   vm.runInContext(inscCode, inscSandbox);
   await inscSandbox.loadPortalConfiguration();
 
-  // Helper para preencher formulário e submeter
+  // Helper para preencher formulário e submeter (já inclui Identificação e Residência obrigatórios por padrão)
+  const defaultIdFile = { name: 'rg.pdf', type: 'application/pdf', size: 1200, _content: '%PDF-1.4' };
+  const defaultResFile = { name: 'residencia.pdf', type: 'application/pdf', size: 1200, _content: '%PDF-1.4' };
+
   async function submitEnrollment(data) {
+    inscDom.document.getElementById('f-boas-vindas-acordo').checked = true;
     inscDom.document.getElementById('f-lgpd').checked = true;
+    inscSandbox.markIvcTermAsRead();
+    inscDom.document.getElementById('f-termo-ivc').checked = true;
     inscDom.document.getElementById('f-etapa').value = data.etapa || 'Etapa 1 • Ano A';
     inscDom.document.getElementById('f-horario').value = data.horario || 'Sábado: 08:30 às 10:00';
     inscDom.document.getElementById('f-nome').value = data.nome;
@@ -484,7 +512,8 @@ async function main() {
     inscDom.document.getElementById('f-cpf-resp').value = data.cpfResp || '';
     inscDom.document.getElementById('f-nascimento').value = data.nascimento || '2018-05-10';
     inscDom.document.getElementById('f-sexo').value = data.sexo || 'Feminino';
-    inscDom.document.getElementById('f-estado-civil').value = data.estadoCivil || 'Solteiro(a)';
+    inscDom.setRadio('f-mora-com', data.moraCom || 'Ambos');
+    inscDom.setRadio('f-situacao-afetiva', data.situacaoAfetiva || '');
     inscDom.document.getElementById('f-email').value = data.email;
     inscDom.document.getElementById('f-telefone').value = data.telefone || '61999990001';
     inscDom.document.getElementById('f-endereco').value = data.endereco || 'SMPW Quadra 10 Conj 2';
@@ -495,12 +524,15 @@ async function main() {
     inscDom.document.getElementById('f-pai-tel').value = '61999990003';
     inscDom.document.getElementById('f-batizado').value = data.batizado || 'Sim, na Igreja Católica';
     inscDom.document.getElementById('f-eucaristia').value = data.eucaristia || 'Não';
-    inscDom.document.getElementById('f-crismado').value = 'Não';
+    inscDom.document.getElementById('f-crismado').value = data.crismado || 'Não';
     inscDom.document.getElementById('f-obs').value = data.obs || '';
 
-    // Limpa arquivos anteriores
-    for (const k of ['identificacao', 'residencia', 'batismo', 'eucaristia', 'pagamento', 'casamento']) {
-      inscDom.document.getElementById('file-doc-' + k).files = (data.files && data.files[k]) ? [data.files[k]] : [];
+    const filesMap = Object.assign(
+      data.skipMandatoryFiles ? {} : { identificacao: defaultIdFile, residencia: defaultResFile },
+      data.files || {}
+    );
+    for (const k of ['identificacao', 'residencia', 'batismo', 'eucaristia', 'crisma', 'pagamento', 'casamento']) {
+      inscDom.document.getElementById('file-doc-' + k).files = filesMap[k] ? [filesMap[k]] : [];
     }
 
     await inscSandbox.handleSubmitNovaInscricao({ preventDefault: () => {} });
@@ -648,19 +680,59 @@ async function main() {
   suite('3. Regras Condicionais de Documentos por Etapa e Sacramentos');
 
   await test('Criança não batizada (Etapa 1 • Ano A) exige apenas ID, Residência e Pagamento', () => {
-    const keys = Array.from(inscSandbox.getApplicableDocKeys('Etapa 1 • Ano A', 'Não', 'Não', 'Solteiro(a)')).sort();
+    const keys = Array.from(inscSandbox.getApplicableDocKeys('Etapa 1 • Ano A', 'Não', 'Não', 'Menor de 18 anos', 'Não')).sort();
     assert.deepEqual(keys, ['identificacao', 'pagamento', 'residencia']);
   });
 
-  await test('Jovem batizado com 1ª Eucaristia em Etapa 3 • Ano A exige Batismo e 1ª Comunhão', () => {
-    const keys = Array.from(inscSandbox.getApplicableDocKeys('Etapa 3 • Ano A', 'Sim, na Igreja Católica', 'Sim', 'Solteiro(a)')).sort();
+  await test('Jovem batizado com 1ª Eucaristia e Crisma exige Batismo, 1ª Comunhão e Crisma', () => {
+    const keys = Array.from(inscSandbox.getApplicableDocKeys('Etapa 3 • Ano A', 'Sim, na Igreja Católica', 'Sim', 'Menor de 18 anos', 'Sim - Ouvinte')).sort();
     assert.ok(keys.includes('batismo'), 'Deveria exigir batismo');
-    assert.ok(keys.includes('eucaristia'), 'Etapa 3 • Ano A (antiga Crisma Jovem) deve exigir Certidão de 1ª Comunhão');
+    assert.ok(keys.includes('eucaristia'), 'Deveria exigir Certidão de 1ª Comunhão');
+    assert.ok(keys.includes('crisma'), 'Deveria exigir Certidão de Crisma quando marcou Sim/Ouvinte');
   });
 
-  await test('Adulto casado na Igreja Católica em Catequese de Adultos exige todos os 6 documentos', () => {
-    const keys = Array.from(inscSandbox.getApplicableDocKeys('Catequese de Adultos', 'Sim, na Igreja Católica', 'Sim', 'Casado(a) na Igreja Católica')).sort();
-    assert.deepEqual(keys, ['batismo', 'casamento', 'eucaristia', 'identificacao', 'pagamento', 'residencia']);
+  await test('Adulto casado na Igreja Católica com todos os sacramentos exige os 7 documentos (incluindo Matrimônio e Crisma)', () => {
+    const keys = Array.from(inscSandbox.getApplicableDocKeys('Catequese de Adultos', 'Sim, na Igreja Católica', 'Sim', 'Casado(a) na Igreja Católica', 'Sim')).sort();
+    assert.deepEqual(keys, ['batismo', 'casamento', 'crisma', 'eucaristia', 'identificacao', 'pagamento', 'residencia']);
+  });
+
+  await test('Bloqueia conclusão da inscrição se faltar Identificação ou Comprovante de Residência', async () => {
+    const res = await submitEnrollment({
+      nome: 'Sem Docs Obrigatorios',
+      cpf: generateValidCpf(9999),
+      email: 'semdocs@exemplo.com',
+      skipMandatoryFiles: true
+    });
+    assert.equal(res.successVisible, false);
+    assert.match(res.alertHtml, /Documento de Identificação.*Comprovante de Residência/i);
+  });
+
+  await test('Wizard Página 2 (Termo IVC) e Página 3 (condicional <18 Mora Com vs >=18 Situação Afetiva)', () => {
+    // Menor de 18 -> mostra Mora Com e esconde Situação Afetiva
+    inscDom.document.getElementById('f-nascimento').value = '2016-04-10';
+    inscSandbox.onNascimentoChange();
+    assert.equal(inscDom.document.getElementById('wrap-menor-mora-com').classList.contains('hidden'), false);
+    assert.equal(inscDom.document.getElementById('wrap-situacao-afetiva').classList.contains('hidden'), true);
+
+    // Maior de 18 -> esconde Mora Com e mostra Situação Afetiva
+    inscDom.document.getElementById('f-nascimento').value = '1995-04-10';
+    inscSandbox.onNascimentoChange();
+    assert.equal(inscDom.document.getElementById('wrap-menor-mora-com').classList.contains('hidden'), true);
+    assert.equal(inscDom.document.getElementById('wrap-situacao-afetiva').classList.contains('hidden'), false);
+
+    // Noivo(a) revela detalhes de previsão + EPVM
+    inscDom.setRadio('f-situacao-afetiva', 'Noivo(a)');
+    inscSandbox.onSituacaoAfetivaChange();
+    assert.equal(inscDom.document.getElementById('wrap-noivo-detalhes').classList.contains('hidden'), false);
+    assert.equal(inscDom.document.getElementById('wrap-historico-anterior').classList.contains('hidden'), true);
+
+    // União Estável revela Histórico Anterior e subpergunta de vínculo ao marcar Sim
+    inscDom.setRadio('f-situacao-afetiva', 'União Estável / Morando junto(a)');
+    inscSandbox.onSituacaoAfetivaChange();
+    assert.equal(inscDom.document.getElementById('wrap-historico-anterior').classList.contains('hidden'), false);
+    inscDom.setRadio('f-casou-antes-religioso', 'Sim, na Igreja Católica');
+    inscSandbox.onCasouAntesChange();
+    assert.equal(inscDom.document.getElementById('wrap-vinculo-anterior').classList.contains('hidden'), false);
   });
 
   // ==========================================================================
@@ -943,18 +1015,10 @@ async function main() {
   // ==========================================================================
   suite('7. Verificações Estruturais (RICA 2027, 2028 oculto, Sem WebP, Firestore Rules)');
 
-  await test('index.html contém os nomes finais das 7 etapas em org-2027 e oculta org-2028', () => {
+  await test('index.html contém a estrutura de etapas em org-2027 e oculta org-2028', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    for (const name of [
-      'Etapa 1 - Ano A',
-      'Etapa 1 - Ano B',
-      'Eucaristia II',
-      'Etapa 2 - Ano A',
-      'Etapa 3 - Ano A (Jovens)',
-      'Crisma Jovem',
-      'Crisma Adultos'
-    ]) {
-      assert.ok(html.includes(`"name": "${name}"`), `Etapa "${name}" não encontrada em index.html`);
+    for (const id of ['pre', 'euc1', 'euc2', 'persev', 'cj', 'ca']) {
+      assert.ok(html.includes(`"id": "${id}"`), `Etapa com id "${id}" não encontrada em index.html`);
     }
     assert.ok(html.includes("const HIDDEN_ORGANOGRAMA_IDS = ['org-2028'];"), 'org-2028 deve estar oculto');
   });

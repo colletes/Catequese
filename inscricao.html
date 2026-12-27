@@ -64,13 +64,23 @@
       </button>
     </div>
 
+    <!-- BARRA DE PROGRESSO DO WIZARD (4 PÁGINAS) -->
+    <div id="wizard-progress-bar" class="hidden bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-xs">
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <div id="prog-step-1" class="rounded-xl py-2 px-1 text-[11px] font-bold bg-slate-900 text-white">1. Boas-vindas</div>
+        <div id="prog-step-2" class="rounded-xl py-2 px-1 text-[11px] font-bold bg-slate-100 text-slate-500">2. Termos</div>
+        <div id="prog-step-3" class="rounded-xl py-2 px-1 text-[11px] font-bold bg-slate-100 text-slate-500">3. Dados &amp; Turma</div>
+        <div id="prog-step-4" class="rounded-xl py-2 px-1 text-[11px] font-bold bg-slate-100 text-slate-500">4. Documentos</div>
+      </div>
+    </div>
+
     <!-- ALERTAS GLOBAIS -->
     <div id="portal-alert-box" class="hidden rounded-2xl p-4 text-sm font-medium border"></div>
 
     <!-- ================================================================== -->
-    <!-- MODO 1A: PÁGINA DE BOAS-VINDAS & ORIENTAÇÕES (PRÉ-INSCRIÇÃO)       -->
+    <!-- PÁGINA 1: BOAS-VINDAS & ORIENTAÇÕES                                -->
     <!-- ================================================================== -->
-    <section id="section-boas-vindas-inscricao" class="hidden bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
+    <section id="wizard-step-1" class="hidden bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
       <div class="space-y-2 border-b border-slate-100 pb-5">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
           🕊️ INSCRIÇÕES ABERTAS — CATEQUESE
@@ -84,7 +94,6 @@
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <!-- 1. Catequese Infantil -->
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <h3 class="text-sm font-bold text-slate-900">📌 1. Catequese Infantil (Eucaristia 1, 2 e 3)</h3>
           <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -94,7 +103,6 @@
           </ul>
         </div>
 
-        <!-- 2. Perseverança -->
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <h3 class="text-sm font-bold text-slate-900">📌 2. Perseverança (Etapa 2)</h3>
           <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -104,7 +112,6 @@
           </ul>
         </div>
 
-        <!-- 3. Crisma Jovem -->
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <h3 class="text-sm font-bold text-slate-900">📌 3. Crisma Jovem (Etapa 3)</h3>
           <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -118,7 +125,6 @@
           </ul>
         </div>
 
-        <!-- 4. Catequese de Adultos -->
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <h3 class="text-sm font-bold text-slate-900">📌 4. Catequese de Adultos</h3>
           <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -147,239 +153,422 @@
           <input type="checkbox" id="f-boas-vindas-acordo" onchange="toggleBoasVindasProceed()" class="w-5 h-5 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
           <span class="text-sm font-bold text-slate-900">De acordo</span>
         </label>
-        <button type="button" id="btn-prosseguir-inscricao" disabled onclick="prosseguirParaFormularioInscricao()" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
-          Prosseguir para a Inscrição →
+        <button type="button" id="btn-prosseguir-inscricao" disabled onclick="goToWizardStep(2)" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
+          Prosseguir →
         </button>
       </div>
     </section>
 
     <!-- ================================================================== -->
-    <!-- MODO 1B: FORMULÁRIO DE NOVA INSCRIÇÃO                              -->
+    <!-- FORMULÁRIO MULTI-PÁGINAS (PÁGINAS 2, 3 E 4)                        -->
     <!-- ================================================================== -->
     <form id="form-nova-inscricao" class="hidden space-y-6" onsubmit="handleSubmitNovaInscricao(event)">
 
-      <!-- BLOCO 1: TERMO LGPD -->
-      <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-          <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm">1</span>
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Termo de Consentimento LGPD</h2>
-            <p class="text-xs text-slate-500">Lei nº 13.709/2018 — Proteção de Dados Pessoais</p>
+      <!-- ================================================================ -->
+      <!-- PÁGINA 2: CONSENTIMENTO LGPD + TERMO DE FREQUÊNCIA E IVC         -->
+      <!-- ================================================================ -->
+      <div id="wizard-step-2" class="hidden space-y-6">
+        <!-- 1. Consentimento LGPD -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm">1</span>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Termo de Consentimento LGPD</h2>
+              <p class="text-xs text-slate-500">Lei nº 13.709/2018 — Proteção de Dados Pessoais</p>
+            </div>
           </div>
-        </div>
-        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed">
-          O presente termo tem a finalidade de registrar a autorização expressa, consciente e voluntária do titular (ou de seu responsável legal) para a utilização de seus dados pessoais e documentos, destinada a finalidades específicas e legítimas das atividades pastorais da <strong>Catequese do Santuário Imaculado Coração de Maria — Park Way (DF)</strong>, em conformidade com a Lei nº 13.709/2018 (LGPD). Os documentos enviados permanecem armazenados de forma privada e com acesso restrito à Secretaria Paroquial e à Coordenação Geral.
-        </div>
-        <label class="flex items-start gap-3 cursor-pointer select-none">
-          <input type="checkbox" id="f-lgpd" required class="mt-1 w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
-          <span class="text-xs sm:text-sm font-semibold text-slate-800">
-            Sim, estou ciente e autorizo a utilização dos dados e documentos pela Pastoral da Catequese do Santuário Imaculado Coração de Maria. *
-          </span>
-        </label>
-      </section>
-
-      <!-- BLOCO 2: ETAPA & HORÁRIO (ALOCAÇÃO AUTOMÁTICA) -->
-      <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-          <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-sm">2</span>
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Escolha da Etapa e Horário</h2>
-            <p class="text-xs text-slate-500">O sistema alocará automaticamente o catequizando na sala/turma disponível</p>
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed">
+            O presente termo tem a finalidade de registrar a autorização expressa, consciente e voluntária do titular (ou de seu responsável legal) para a utilização de seus dados pessoais e documentos, destinada a finalidades específicas e legítimas das atividades pastorais da <strong>Catequese do Santuário Imaculado Coração de Maria — Park Way (DF)</strong>, em conformidade com a Lei nº 13.709/2018 (LGPD). Os documentos enviados permanecem armazenados de forma privada e com acesso restrito à Secretaria Paroquial e à Coordenação Geral.
           </div>
-        </div>
+          <label class="flex items-start gap-3 cursor-pointer select-none">
+            <input type="checkbox" id="f-lgpd" onchange="updateStep2ProceedState()" class="mt-1 w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
+            <span class="text-xs sm:text-sm font-semibold text-slate-800">
+              Sim, estou ciente e autorizo a utilização dos dados e documentos pela Pastoral da Catequese do Santuário Imaculado Coração de Maria. *
+            </span>
+          </label>
+        </section>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label for="f-etapa" class="block text-xs font-bold text-slate-700 mb-1.5">Etapa da Catequese *</label>
-            <select id="f-etapa" required onchange="onEtapaChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="">Selecione a etapa...</option>
-            </select>
-          </div>
-          <div>
-            <label for="f-horario" class="block text-xs font-bold text-slate-700 mb-1.5">Dia e Horário Disponível *</label>
-            <select id="f-horario" required onchange="onHorarioChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="">Selecione primeiro a etapa...</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="alocacao-preview-box" class="hidden rounded-2xl p-3.5 text-xs border"></div>
-      </section>
-
-      <!-- BLOCO 3: DADOS DO CATEQUIZANDO -->
-      <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-          <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm">3</span>
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Dados do Catequizando</h2>
-            <p class="text-xs text-slate-500">Preencha com atenção para emissão de registros e certificados sacramentais</p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="sm:col-span-2">
-            <label for="f-nome" class="block text-xs font-bold text-slate-700 mb-1.5">Nome completo do catequizando *</label>
-            <input type="text" id="f-nome" required placeholder="Ex: Maria Clara Oliveira Silva" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-
-          <div class="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
-            <label class="flex items-start gap-2.5 cursor-pointer select-none">
-              <input type="checkbox" id="f-sem-cpf" onchange="toggleSemCpfMode()" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-slate-900">
-              <span class="text-xs font-semibold text-slate-800">
-                Catequizando é criança/menor e ainda não possui CPF próprio (inscrição pelo CPF do responsável — permite inscrever mais de um filho)
-              </span>
-            </label>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div id="wrap-cpf-catequizando">
-                <label for="f-cpf" class="block text-xs font-bold text-slate-700 mb-1">CPF do Catequizando (somente números) *</label>
-                <input type="text" id="f-cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="formatCpfInput(this)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              </div>
-              <div id="wrap-cpf-responsavel" class="hidden">
-                <label for="f-cpf-resp" class="block text-xs font-bold text-slate-700 mb-1">CPF do Responsável Legal *</label>
-                <input type="text" id="f-cpf-resp" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="formatCpfInput(this)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              </div>
+        <!-- 2. Termo de Frequência, Pontualidade, Reposição e Discernimento Pastoral (IVC) -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-800 flex items-center justify-center font-bold text-sm">2</span>
               <div>
-                <label for="f-nascimento" class="block text-xs font-bold text-slate-700 mb-1">Data de Nascimento *</label>
-                <input type="date" id="f-nascimento" required onchange="refreshAgeValidationHint()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <h2 class="text-base font-bold text-slate-900">Termo de Compromisso, Frequência e Discernimento Pastoral (IVC)</h2>
+                <p class="text-xs text-slate-500">Leia o texto integralmente até o final para liberar o aceite</p>
               </div>
             </div>
-            <div id="age-validation-box" class="hidden rounded-xl p-2.5 text-xs border"></div>
+            <span id="ivc-read-badge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 shrink-0">
+              ⬇️ Role até o fim
+            </span>
           </div>
 
-          <div>
-            <label for="f-sexo" class="block text-xs font-bold text-slate-700 mb-1.5">Sexo *</label>
-            <select id="f-sexo" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="">Selecione...</option>
-              <option value="Feminino">Feminino</option>
-              <option value="Masculino">Masculino</option>
-            </select>
+          <div id="ivc-term-scroll-box" onscroll="checkIvcTermScroll()" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 text-xs sm:text-sm text-slate-700 leading-relaxed max-h-44 overflow-y-auto space-y-3">
+            <p>
+              O itinerário de <strong>Iniciação à Vida Cristã (IVC)</strong> do Santuário do Imaculado Coração de Maria exige participação integral ao longo dos <strong>30 encontros previstos</strong>, permitindo o limite máximo de <strong>15% de ausências (até 4 faltas anuais)</strong> apenas por motivos de saúde, força maior ou compromissos acadêmicos/profissionais obrigatórios, mediante comunicação e justificativa formal em até <strong>24 horas</strong>.
+            </p>
+            <p>
+              O acúmulo de <strong>3 faltas consecutivas injustificadas</strong> sujeita o catequizando à avaliação de permanência na turma pela coordenação.
+            </p>
+            <p>
+              A pontualidade é rigorosa, com tolerância máxima de <strong>15 minutos na chegada</strong> — acima disso é registrada falta, e o acúmulo de <strong>3 atrasos injustificados equivale a 1 falta</strong> —, além da obrigatoriedade de retirada pontual dos menores ao término dos encontros.
+            </p>
+            <p>
+              Toda ausência exige <strong>reposição obrigatória do conteúdo perdido antes do encontro seguinte</strong>, medida estritamente pedagógica que não abona a falta na pauta.
+            </p>
+            <p>
+              Por fim, a <strong>admissão aos Sacramentos não é automática</strong> pelo simples cumprimento do calendário, mas depende da participação obrigatória no retiro espiritual, das confissões preparatórias no Santuário (no caso dos adultos), da regularidade canônica/matrimonial (para adultos) e do discernimento pastoral da equipe e do pároco sobre a maturidade na fé e a vivência cristã do catequizando e de sua família.
+            </p>
           </div>
 
-          <div>
-            <label for="f-estado-civil" class="block text-xs font-bold text-slate-700 mb-1.5">Estado Civil *</label>
-            <select id="f-estado-civil" required onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="Solteiro(a)">Solteiro(a)</option>
-              <option value="Casado(a) na Igreja Católica">Casado(a) na Igreja Católica</option>
-              <option value="Casado(a) somente no Civil">Casado(a) somente no Civil</option>
-              <option value="União Estável">União Estável</option>
-              <option value="Divorciado(a)">Divorciado(a)</option>
-              <option value="Viúvo(a)">Viúvo(a)</option>
-            </select>
-          </div>
+          <label class="flex items-start gap-3 select-none" id="ivc-checkbox-label">
+            <input type="checkbox" id="f-termo-ivc" disabled onchange="updateStep2ProceedState()" class="mt-1 w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f] disabled:opacity-40">
+            <span class="text-xs sm:text-sm font-semibold text-slate-800">
+              Li integralmente e aceito o Termo de Compromisso, Frequência, Pontualidade, Reposição e Discernimento Pastoral (IVC). *
+            </span>
+          </label>
+        </section>
 
-          <div>
-            <label for="f-email" class="block text-xs font-bold text-slate-700 mb-1.5">E-mail principal (para confirmação e acesso futuro) *</label>
-            <input type="email" id="f-email" required placeholder="seuemail@exemplo.com" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-
-          <div>
-            <label for="f-telefone" class="block text-xs font-bold text-slate-700 mb-1.5">Telefone / WhatsApp de contato *</label>
-            <input type="tel" id="f-telefone" required placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-
-          <div class="sm:col-span-2">
-            <label for="f-endereco" class="block text-xs font-bold text-slate-700 mb-1.5">Endereço completo *</label>
-            <input type="text" id="f-endereco" required placeholder="Quadra, conjunto, lote/casa, bairro/cidade" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-
-          <div>
-            <label for="f-dizimista" class="block text-xs font-bold text-slate-700 mb-1.5">Possui cadastro de dizimista no Santuário?</label>
-            <select id="f-dizimista" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="Não">Não</option>
-              <option value="Sim">Sim</option>
-            </select>
-          </div>
+        <div class="flex items-center justify-between gap-3">
+          <button type="button" onclick="goToWizardStep(1)" class="px-5 py-3 rounded-2xl border border-slate-300 bg-white text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer">
+            ← Voltar
+          </button>
+          <button type="button" id="btn-step2-next" disabled onclick="goToWizardStep(3)" class="px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md transition disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
+            Prosseguir para Dados &amp; Turma →
+          </button>
         </div>
-      </section>
-
-      <!-- BLOCO 4: FILIAÇÃO & VIDA SACRAMENTAL -->
-      <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-          <span class="w-8 h-8 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold text-sm">4</span>
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Filiação &amp; Vida Sacramental</h2>
-            <p class="text-xs text-slate-500">As respostas abaixo definem automaticamente quais certidões são necessárias</p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label for="f-mae-nome" class="block text-xs font-bold text-slate-700 mb-1.5">Nome completo da Mãe *</label>
-            <input type="text" id="f-mae-nome" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-          <div>
-            <label for="f-mae-tel" class="block text-xs font-bold text-slate-700 mb-1.5">Telefone celular da Mãe</label>
-            <input type="tel" id="f-mae-tel" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-          <div>
-            <label for="f-pai-nome" class="block text-xs font-bold text-slate-700 mb-1.5">Nome completo do Pai</label>
-            <input type="text" id="f-pai-nome" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-          <div>
-            <label for="f-pai-tel" class="block text-xs font-bold text-slate-700 mb-1.5">Telefone celular do Pai</label>
-            <input type="tel" id="f-pai-tel" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
-          <div>
-            <label for="f-batizado" class="block text-xs font-bold text-slate-700 mb-1.5">É batizado? *</label>
-            <select id="f-batizado" required onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="Sim, na Igreja Católica">Sim, na Igreja Católica</option>
-              <option value="Sim, em outra Igreja">Sim, em outra Igreja</option>
-              <option value="Não">Não</option>
-            </select>
-          </div>
-          <div>
-            <label for="f-eucaristia" class="block text-xs font-bold text-slate-700 mb-1.5">Fez 1ª Eucaristia? *</label>
-            <select id="f-eucaristia" required onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="Não">Não</option>
-              <option value="Sim">Sim</option>
-            </select>
-          </div>
-          <div>
-            <label for="f-crismado" class="block text-xs font-bold text-slate-700 mb-1.5">É crismado? *</label>
-            <select id="f-crismado" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
-              <option value="Não">Não</option>
-              <option value="Sim">Sim</option>
-              <option value="Sim - Ouvinte">Sim - Ouvinte</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label for="f-obs" class="block text-xs font-bold text-slate-700 mb-1.5">Observações ou necessidades especiais de acolhimento (opcional)</label>
-          <textarea id="f-obs" rows="2" placeholder="Alergias, neurodivergências, restrições ou observações para os catequistas..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]"></textarea>
-        </div>
-      </section>
-
-      <!-- BLOCO 5: ENVIO DE DOCUMENTOS -->
-      <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-          <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-800 flex items-center justify-center font-bold text-sm">5</span>
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Documentação (PDF ou Foto legível)</h2>
-            <p class="text-xs text-slate-500">Anexe os documentos legíveis nos formatos PDF, JPG ou PNG.</p>
-          </div>
-        </div>
-
-        <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900">
-          💡 <strong>Dica:</strong> Aceitamos arquivos <strong>PDF, JPG ou PNG</strong> (até 10 MB; arquivos WEBP não são aceitos). Certifique-se de que a imagem esteja legível e inclua frente e verso quando aplicável.
-        </div>
-
-        <div id="docs-upload-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- Renderizado dinamicamente conforme regras condicionais -->
-        </div>
-      </section>
-
-      <!-- BOTÃO ENVIAR -->
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white rounded-3xl border border-slate-200 p-5 shadow-xs">
-        <p class="text-xs text-slate-600">Ao enviar, você receberá a confirmação da sala alocada e o resumo de pendências por e-mail.</p>
-        <button type="submit" id="btn-submit-inscricao" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md hover:brightness-105 transition cursor-pointer flex items-center justify-center gap-2">
-          <span>✅</span> Concluir Inscrição
-        </button>
       </div>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 3: ETAPA/HORÁRIO, DADOS DO CATEQUIZANDO & FILIAÇÃO        -->
+      <!-- ================================================================ -->
+      <div id="wizard-step-3" class="hidden space-y-6">
+
+        <!-- Escolha da Etapa e Horário -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-sm">3</span>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Escolha da Etapa e Horário</h2>
+              <p class="text-xs text-slate-500">O sistema alocará automaticamente o catequizando na sala/turma disponível</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="f-etapa" class="block text-xs font-bold text-slate-700 mb-1.5">Etapa da Catequese *</label>
+              <select id="f-etapa" onchange="onEtapaChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="">Selecione a etapa...</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-horario" class="block text-xs font-bold text-slate-700 mb-1.5">Dia e Horário Disponível *</label>
+              <select id="f-horario" onchange="onHorarioChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="">Selecione primeiro a etapa...</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="alocacao-preview-box" class="hidden rounded-2xl p-3.5 text-xs border"></div>
+        </section>
+
+        <!-- Dados do Catequizando -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm">4</span>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Dados do Catequizando</h2>
+              <p class="text-xs text-slate-500">Preencha com atenção para emissão de registros e certificados sacramentais</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="sm:col-span-2">
+              <label for="f-nome" class="block text-xs font-bold text-slate-700 mb-1.5">Nome completo do catequizando *</label>
+              <input type="text" id="f-nome" placeholder="Ex: Maria Clara Oliveira Silva" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+
+            <div class="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+              <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                <input type="checkbox" id="f-sem-cpf" onchange="toggleSemCpfMode()" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-slate-900">
+                <span class="text-xs font-semibold text-slate-800">
+                  Catequizando é criança/menor e ainda não possui CPF próprio (inscrição pelo CPF do responsável — permite inscrever mais de um filho)
+                </span>
+              </label>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div id="wrap-cpf-catequizando">
+                  <label for="f-cpf" class="block text-xs font-bold text-slate-700 mb-1">CPF do Catequizando (somente números) *</label>
+                  <input type="text" id="f-cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="formatCpfInput(this)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                </div>
+                <div id="wrap-cpf-responsavel" class="hidden">
+                  <label for="f-cpf-resp" class="block text-xs font-bold text-slate-700 mb-1">CPF do Responsável Legal *</label>
+                  <input type="text" id="f-cpf-resp" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="formatCpfInput(this)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                </div>
+                <div>
+                  <label for="f-nascimento" class="block text-xs font-bold text-slate-700 mb-1">Data de Nascimento *</label>
+                  <input type="date" id="f-nascimento" onchange="onNascimentoChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                </div>
+              </div>
+              <div id="age-validation-box" class="hidden rounded-xl p-2.5 text-xs border"></div>
+            </div>
+
+            <div>
+              <label for="f-sexo" class="block text-xs font-bold text-slate-700 mb-1.5">Sexo *</label>
+              <select id="f-sexo" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="">Selecione...</option>
+                <option value="Feminino">Feminino</option>
+                <option value="Masculino">Masculino</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="f-dizimista" class="block text-xs font-bold text-slate-700 mb-1.5">Possui cadastro de dizimista no Santuário?</label>
+              <select id="f-dizimista" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="Não">Não</option>
+                <option value="Sim">Sim</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="f-email" class="block text-xs font-bold text-slate-700 mb-1.5">E-mail principal (para confirmação e acesso futuro) *</label>
+              <input type="email" id="f-email" placeholder="seuemail@exemplo.com" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+
+            <div>
+              <label for="f-telefone" class="block text-xs font-bold text-slate-700 mb-1.5">Telefone / WhatsApp de contato *</label>
+              <input type="tel" id="f-telefone" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+
+            <div class="sm:col-span-2">
+              <label for="f-endereco" class="block text-xs font-bold text-slate-700 mb-1.5">Endereço completo *</label>
+              <input type="text" id="f-endereco" placeholder="Quadra, conjunto, lote/casa, bairro/cidade" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+          </div>
+
+          <!-- BLOCO CONDICIONAL: MENOR DE 18 ANOS ("O catequizando mora com:") -->
+          <div id="wrap-menor-mora-com" class="hidden border-t border-slate-100 pt-4 space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">👨‍👩‍👧 O catequizando mora com: *</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer text-xs font-semibold">
+                <input type="radio" name="f-mora-com" value="Somente mãe" onchange="onMoraComChange()"> Somente mãe
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer text-xs font-semibold">
+                <input type="radio" name="f-mora-com" value="Somente pai" onchange="onMoraComChange()"> Somente pai
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer text-xs font-semibold">
+                <input type="radio" name="f-mora-com" value="Ambos" onchange="onMoraComChange()"> Ambos
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer text-xs font-semibold">
+                <input type="radio" name="f-mora-com" value="Outros" onchange="onMoraComChange()"> Outros
+              </label>
+            </div>
+            <div id="wrap-mora-com-outros" class="hidden">
+              <label for="f-mora-com-outros" class="block text-xs font-bold text-slate-700 mb-1">Especifique com quem o catequizando mora *</label>
+              <input type="text" id="f-mora-com-outros" placeholder="Ex: Avós maternos, tios, responsável legal..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm">
+            </div>
+          </div>
+
+          <!-- BLOCO CONDICIONAL: MAIOR OU IGUAL A 18 ANOS (SITUAÇÃO AFETIVA E MATRIMONIAL) -->
+          <div id="wrap-situacao-afetiva" class="hidden border-t border-slate-100 pt-4 space-y-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">💍 Situação Afetiva e Matrimonial</h3>
+              <p class="text-xs text-slate-500">1. Situação atual (marque uma opção): *</p>
+            </div>
+
+            <div class="space-y-2 text-xs sm:text-sm">
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-situacao-afetiva" value="Solteiro(a) (não mora junto)" onchange="onSituacaoAfetivaChange()">
+                <span>Solteiro(a) (não mora junto)</span>
+              </label>
+
+              <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input type="radio" name="f-situacao-afetiva" value="Noivo(a)" onchange="onSituacaoAfetivaChange()">
+                  <span>Noivo(a)</span>
+                </label>
+                <div id="wrap-noivo-detalhes" class="hidden pl-6 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label for="f-noivo-previsao" class="block text-[11px] font-bold text-slate-700 mb-1">Previsão do casamento (DD/MM/AAAA)</label>
+                    <input type="date" id="f-noivo-previsao" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white">
+                  </div>
+                  <div>
+                    <span class="block text-[11px] font-bold text-slate-700 mb-1">Já fez o EPVM?</span>
+                    <div class="flex items-center gap-4 pt-1">
+                      <label class="flex items-center gap-1.5 text-xs cursor-pointer"><input type="radio" name="f-noivo-epvm" value="Sim"> Sim</label>
+                      <label class="flex items-center gap-1.5 text-xs cursor-pointer"><input type="radio" name="f-noivo-epvm" value="Não"> Não</label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-situacao-afetiva" value="Casado(a) na Igreja Católica" onchange="onSituacaoAfetivaChange()">
+                <span>Casado(a) na Igreja Católica</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-situacao-afetiva" value="Casado(a) só no Civil ou em outra Igreja" onchange="onSituacaoAfetivaChange()">
+                <span>Casado(a) só no Civil ou em outra Igreja</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-situacao-afetiva" value="União Estável / Morando junto(a)" onchange="onSituacaoAfetivaChange()">
+                <span>União Estável / Morando junto(a)</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-situacao-afetiva" value="Divorciado(a) / Separado(a) (sem novo relacionamento)" onchange="onSituacaoAfetivaChange()">
+                <span>Divorciado(a) / Separado(a) (sem novo relacionamento)</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input type="radio" name="f-situacao-afetiva" value="Viúvo(a)" onchange="onSituacaoAfetivaChange()">
+                <span>Viúvo(a)</span>
+              </label>
+            </div>
+
+            <!-- 2. Histórico anterior (condicional para Divorciado, União Estável ou 2º casamento) -->
+            <div id="wrap-historico-anterior" class="hidden bg-amber-50/60 border border-amber-200 rounded-2xl p-4 space-y-3 text-xs">
+              <p class="font-bold text-amber-950">2. Histórico anterior (Divorciado(a), União Estável ou 2º casamento):</p>
+
+              <div class="space-y-1.5">
+                <p class="font-semibold text-slate-800">Você ou seu(sua) atual parceiro(a) já casaram antes no religioso? *</p>
+                <div class="flex flex-wrap gap-3">
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-casou-antes-religioso" value="Não" onchange="onCasouAntesChange()"> Não</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-casou-antes-religioso" value="Sim, na Igreja Católica" onchange="onCasouAntesChange()"> Sim, na Igreja Católica</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-casou-antes-religioso" value="Sim, em outra Igreja" onchange="onCasouAntesChange()"> Sim, em outra Igreja</label>
+                </div>
+              </div>
+
+              <div id="wrap-vinculo-anterior" class="hidden space-y-1.5 pt-2 border-t border-amber-200/70">
+                <p class="font-semibold text-slate-800">Se sim, como está esse vínculo anterior? *</p>
+                <div class="flex flex-wrap gap-3">
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-vinculo-anterior" value="Nulidade concluída"> Nulidade concluída</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-vinculo-anterior" value="Nulidade em andamento"> Nulidade em andamento</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-vinculo-anterior" value="Sem processo"> Sem processo</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="f-vinculo-anterior" value="Ex-cônjuge falecido"> Ex-cônjuge falecido</label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Filiação -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span class="w-8 h-8 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold text-sm">5</span>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Filiação</h2>
+              <p class="text-xs text-slate-500">Dados dos pais para registro sacramental e contato</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="f-mae-nome" class="block text-xs font-bold text-slate-700 mb-1.5">Nome completo da Mãe *</label>
+              <input type="text" id="f-mae-nome" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+            <div>
+              <label for="f-mae-tel" class="block text-xs font-bold text-slate-700 mb-1.5">Telefone celular da Mãe</label>
+              <input type="tel" id="f-mae-tel" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+            <div>
+              <label for="f-pai-nome" class="block text-xs font-bold text-slate-700 mb-1.5">Nome completo do Pai</label>
+              <input type="text" id="f-pai-nome" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+            <div>
+              <label for="f-pai-tel" class="block text-xs font-bold text-slate-700 mb-1.5">Telefone celular do Pai</label>
+              <input type="tel" id="f-pai-tel" placeholder="(61) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            </div>
+          </div>
+        </section>
+
+        <div class="flex items-center justify-between gap-3">
+          <button type="button" onclick="goToWizardStep(2)" class="px-5 py-3 rounded-2xl border border-slate-300 bg-white text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer">
+            ← Voltar aos Termos
+          </button>
+          <button type="button" onclick="validateStep3AndProceed()" class="px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md hover:brightness-105 transition cursor-pointer">
+            Prosseguir para Sacramentos &amp; Documentos →
+          </button>
+        </div>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 4: VIDA SACRAMENTAL & ENVIO DE DOCUMENTOS                 -->
+      <!-- ================================================================ -->
+      <div id="wizard-step-4" class="hidden space-y-6">
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-sm">6</span>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Vida Sacramental &amp; Acolhimento</h2>
+              <p class="text-xs text-slate-500">Para cada sacramento marcado como "Sim", o campo de comprovante correspondente será exibido abaixo</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label for="f-batizado" class="block text-xs font-bold text-slate-700 mb-1.5">É batizado? *</label>
+              <select id="f-batizado" onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="Não">Não</option>
+                <option value="Sim, na Igreja Católica">Sim, na Igreja Católica</option>
+                <option value="Sim, em outra Igreja">Sim, em outra Igreja</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-eucaristia" class="block text-xs font-bold text-slate-700 mb-1.5">Fez 1ª Eucaristia? *</label>
+              <select id="f-eucaristia" onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="Não">Não</option>
+                <option value="Sim">Sim</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-crismado" class="block text-xs font-bold text-slate-700 mb-1.5">É crismado? *</label>
+              <select id="f-crismado" onchange="refreshConditionalDocFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+                <option value="Não">Não</option>
+                <option value="Sim">Sim</option>
+                <option value="Sim - Ouvinte">Sim - Ouvinte</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="f-obs" class="block text-xs font-bold text-slate-700 mb-1.5">Observações ou necessidades especiais de acolhimento (opcional)</label>
+            <textarea id="f-obs" rows="2" placeholder="Alergias, neurodivergências, restrições ou observações para os catequistas..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#d4a94f]"></textarea>
+          </div>
+        </section>
+
+        <!-- Documentação -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-800 flex items-center justify-center font-bold text-sm">7</span>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Documentação (PDF, JPG ou PNG)</h2>
+              <p class="text-xs text-slate-500">Documento de Identificação e Comprovante de Residência são obrigatórios para concluir a inscrição.</p>
+            </div>
+          </div>
+
+          <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 space-y-1">
+            <p>💡 <strong>Formatos aceitos:</strong> <strong>PDF, JPG ou PNG</strong> (até 10 MB; arquivos WEBP não são aceitos). Certifique-se de que esteja legível (frente e verso quando aplicável).</p>
+            <p>💳 <strong>Comprovante do PIX:</strong> deve conter na mensagem/descrição o <strong>nome completo do catequizando</strong>.</p>
+          </div>
+
+          <div id="docs-upload-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Renderizado dinamicamente conforme respostas -->
+          </div>
+        </section>
+
+        <!-- Botões finais -->
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white rounded-3xl border border-slate-200 p-5 shadow-xs">
+          <button type="button" onclick="goToWizardStep(3)" class="w-full sm:w-auto px-5 py-3 rounded-2xl border border-slate-300 bg-white text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer">
+            ← Voltar aos Dados
+          </button>
+          <button type="submit" id="btn-submit-inscricao" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md hover:brightness-105 transition cursor-pointer flex items-center justify-center gap-2">
+            <span>✅</span> Concluir Inscrição
+          </button>
+        </div>
+      </div>
+
     </form>
 
     <!-- TELA DE SUCESSO APÓS INSCRIÇÃO -->
@@ -471,14 +660,16 @@
             <input type="tel" id="ed-telefone" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Estado Civil</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Situação Afetiva / Estado Civil</label>
             <select id="ed-estado-civil" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-              <option value="Solteiro(a)">Solteiro(a)</option>
+              <option value="Solteiro(a) (não mora junto)">Solteiro(a) (não mora junto)</option>
+              <option value="Noivo(a)">Noivo(a)</option>
               <option value="Casado(a) na Igreja Católica">Casado(a) na Igreja Católica</option>
-              <option value="Casado(a) somente no Civil">Casado(a) somente no Civil</option>
-              <option value="União Estável">União Estável</option>
-              <option value="Divorciado(a)">Divorciado(a)</option>
+              <option value="Casado(a) só no Civil ou em outra Igreja">Casado(a) só no Civil ou em outra Igreja</option>
+              <option value="União Estável / Morando junto(a)">União Estável / Morando junto(a)</option>
+              <option value="Divorciado(a) / Separado(a) (sem novo relacionamento)">Divorciado(a) / Separado(a) (sem novo relacionamento)</option>
               <option value="Viúvo(a)">Viúvo(a)</option>
+              <option value="Menor de 18 anos">Menor de 18 anos</option>
             </select>
           </div>
           <div class="sm:col-span-2">
@@ -523,6 +714,6 @@
     Pastoral da Catequese — Santuário Imaculado Coração de Maria (Park Way - DF) • Dúvidas: <a href="mailto:catequeseparoquialicm@gmail.com" class="text-[#d4a94f] underline">catequeseparoquialicm@gmail.com</a>
   </footer>
 
-  <script src="inscricao.js?v=20261227-v6"></script>
+  <script src="inscricao.js?v=20261227-v7"></script>
 </body>
 </html>
