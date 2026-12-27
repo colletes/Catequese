@@ -324,10 +324,170 @@ function onCasouAntesChange() {
   if (wrapVinc) wrapVinc.classList.toggle('hidden', !val.startsWith('Sim'));
 }
 
+// Resolve o nome exato da etapa na configuração ativa do portal (resiliente a pequenas variações de rótulo)
+function resolveConfiguredStageName(canonicalKey) {
+  const activeStages = (portalConfig.etapasConfig || []).filter(e => e.ativa !== false);
+  const findMatch = (pred, fallback) => {
+    const found = activeStages.find(e => pred(String(e.etapa || '').toLowerCase()));
+    return found ? found.etapa : fallback;
+  };
+
+  switch (canonicalKey) {
+    case 'etapa1_ano_a':
+      return findMatch(s => (s.includes('etapa 1') && s.includes('ano a')) || s.includes('pré'), 'Etapa 1 - Ano A');
+    case 'etapa1_ano_b':
+      return findMatch(s => (s.includes('etapa 1') && s.includes('ano b')) || s === 'eucaristia i' || s === 'eucaristia 1', 'Etapa 1 - Ano B');
+    case 'perseveranca':
+      return findMatch(s => s.includes('perseveran') || s.includes('etapa 2'), 'Perseverança');
+    case 'crisma_ano1':
+      return findMatch(s => (s.includes('etapa 3') && s.includes('ano a')) || s.includes('crisma jovem ano 1'), 'Etapa 3 - Ano A (Jovens)');
+    case 'crisma_ano2':
+      return findMatch(s => (s.includes('etapa 3') && s.includes('ano b')) || s === 'crisma jovem', 'Crisma Jovem');
+    case 'adultos':
+      return findMatch(s => s.includes('adulto'), 'Crisma Adultos');
+    default:
+      return activeStages[0] ? activeStages[0].etapa : 'Etapa 1 - Ano A';
+  }
+}
+
+// Classificação automática da Etapa IVC conforme De-Para Definitivo (Proposta 2)
+// Regra de ouro: NUNCA aloca diretamente em Eucaristia II (mínimo de 2 anos para menores receberem sacramento)
+function classifyIvcStage(nascimentoStr, primeiraEucaristia, historicoCatequese, refDateArg) {
+  const parts = String(nascimentoStr || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) {
+    return { eligible: false, etapa: '', canonicalKey: '', reason: 'Informe uma data de nascimento válida.' };
+  }
+  const dob = new Date(parts[0], parts[1] - 1, parts[2]);
+  const ref = refDateArg ? new Date(refDateArg) : new Date();
+  if (isNaN(dob.getTime()) || dob > ref) {
+    return { eligible: false, etapa: '', canonicalKey: '', reason: 'Data de nascimento inválida (no futuro).' };
+  }
+
+  const age = computeAgeFromBirthDate(nascimentoStr, ref);
+  const temEucaristia = String(primeiraEucaristia || '') === 'Sim';
+  const hist = String(historicoCatequese || 'nenhuma');
+
+  if (age < 7) {
+    return {
+      eligible: false,
+      etapa: '',
+      canonicalKey: '',
+      reason: `A Catequese inicia a partir de 7 anos completos (já alfabetizados). Idade calculada: ${age} anos.`
+    };
+  }
+
+  // 1. Adultos (+18 anos) — 1 ano intensivo
+  if (age >= 18) {
+    const etapa = resolveConfiguredStageName('adultos');
+    return {
+      eligible: true,
+      etapa,
+      canonicalKey: 'adultos',
+      reason: `Catequizando com ${age} anos (≥ 18 anos): direcionado automaticamente para ${etapa} (percurso intensivo de 1 ano).`
+    };
+  }
+
+  // 2. Jovens (14 a 17 anos) ou 13 anos completando 14 até junho/2027 (ou dentro de 6 meses da inscrição)
+  const turns14 = new Date(dob.getFullYear() + 14, dob.getMonth(), dob.getDate());
+  const limit6m = new Date(ref.getFullYear(), ref.getMonth() + 6, ref.getDate());
+  const june2027Cutoff = new Date(2027, 5, 30); // 30/06/2027
+  const qualifiesCrisma13 = (age === 13) && (turns14 <= limit6m || (ref.getFullYear() <= 2027 && turns14 <= june2027Cutoff));
+
+  if (age >= 14 || qualifiesCrisma13) {
+    if (hist === 'concluiu_crisma_ano1') {
+      const etapa = resolveConfiguredStageName('crisma_ano2');
+      return {
+        eligible: true,
+        etapa,
+        canonicalKey: 'crisma_ano2',
+        reason: `Jovem (${age} anos) que já concluiu o 1º ano de Crisma Jovem: direcionado para ${etapa} (2º de 2 anos).`
+      };
+    }
+    const etapa = resolveConfiguredStageName('crisma_ano1');
+    return {
+      eligible: true,
+      etapa,
+      canonicalKey: 'crisma_ano1',
+      reason: age === 13
+        ? `Regra IVC dos 13 anos atendida (completa 14 anos até junho/2027 ou em até 6 meses): direcionado para ${etapa} (1º de 2 anos).`
+        : `Jovem com ${age} anos (14–17 anos): direcionado para ${etapa} (1º de 2 anos de Crisma Jovem).`
+    };
+  }
+
+  // 3. 13 anos que só completa 14 APÓS junho/2027 (e após 6 meses)
+  if (age === 13) {
+    if (temEucaristia) {
+      const etapa = resolveConfiguredStageName('perseveranca');
+      return {
+        eligible: true,
+        etapa,
+        canonicalKey: 'perseveranca',
+        reason: `Catequizando com 13 anos (completa 14 após junho/2027) e 1ª Eucaristia já realizada: direcionado para ${etapa}.`
+      };
+    }
+    return {
+      eligible: false,
+      etapa: '',
+      canonicalKey: '',
+      reason: 'Regra IVC dos 13 anos: o catequizando só completa 14 anos após junho/2027 (mais de 6 meses) e ainda não possui 1ª Eucaristia. Pela norma do IVC, deve aguardar o próximo semestre para ingressar na Crisma Jovem (Etapa 3).'
+    };
+  }
+
+  // 4. 11 a 12 anos
+  if (age >= 11 && age <= 12) {
+    if (temEucaristia) {
+      const etapa = resolveConfiguredStageName('perseveranca');
+      return {
+        eligible: true,
+        etapa,
+        canonicalKey: 'perseveranca',
+        reason: `Catequizando de ${age} anos que já realizou a 1ª Eucaristia: direcionado para ${etapa} (Etapa 2).`
+      };
+    }
+    const etapa = resolveConfiguredStageName('etapa1_ano_b');
+    return {
+      eligible: true,
+      etapa,
+      canonicalKey: 'etapa1_ano_b',
+      reason: `Catequizando de ${age} anos sem 1ª Eucaristia: direcionado para ${etapa} (turma dedicada 11–12 anos — 1º de 2 anos obrigatórios para receber sacramentos).`
+    };
+  }
+
+  // 5. 7 a 10 anos (nunca entra direto na Eucaristia II!)
+  if (temEucaristia) {
+    const etapa = resolveConfiguredStageName('perseveranca');
+    return {
+      eligible: true,
+      etapa,
+      canonicalKey: 'perseveranca',
+      reason: `Catequizando de ${age} anos que já realizou a 1ª Eucaristia: direcionado para ${etapa}.`
+    };
+  }
+
+  if (hist === 'concluiu_ano_a' || age >= 9) {
+    const etapa = resolveConfiguredStageName('etapa1_ano_b');
+    return {
+      eligible: true,
+      etapa,
+      canonicalKey: 'etapa1_ano_b',
+      reason: hist === 'concluiu_ano_a'
+        ? `Concluinte da Etapa 1 - Ano A: direcionado para ${etapa} (1º de 2 anos para a 1ª Comunhão).`
+        : `Catequizando de ${age} anos (9–10 anos) iniciando a preparação para 1ª Eucaristia: direcionado para ${etapa} (1º de 2 anos; não há ingresso direto em Eucaristia II).`
+    };
+  }
+
+  // 7 a 8 anos iniciante -> Etapa 1 - Ano A
+  const etapa = resolveConfiguredStageName('etapa1_ano_a');
+  return {
+    eligible: true,
+    etapa,
+    canonicalKey: 'etapa1_ano_a',
+    reason: `Criança de ${age} anos (7–8 anos, iniciante): direcionada automaticamente para ${etapa}.`
+  };
+}
+
 function validateStep3AndProceed() {
   hidePortalAlert();
-  const etapa = (document.getElementById('f-etapa') || {}).value || '';
-  const horario = (document.getElementById('f-horario') || {}).value || '';
   const nome = ((document.getElementById('f-nome') || {}).value || '').trim();
   const semCpf = Boolean((document.getElementById('f-sem-cpf') || {}).checked);
   const cpfCat = ((document.getElementById('f-cpf') || {}).value || '').replace(/\D/g, '');
@@ -338,15 +498,13 @@ function validateStep3AndProceed() {
   const telefone = ((document.getElementById('f-telefone') || {}).value || '').trim();
   const endereco = ((document.getElementById('f-endereco') || {}).value || '').trim();
   const maeNome = ((document.getElementById('f-mae-nome') || {}).value || '').trim();
+  const eucaristia = (document.getElementById('f-eucaristia') || {}).value || 'Não';
+  const historico = (document.getElementById('f-historico-catequese') || {}).value || 'nenhuma';
 
-  if (!etapa || !horario) { showPortalAlert('error', 'Selecione a etapa e o dia/horário desejado.'); return; }
   if (!nome) { showPortalAlert('error', 'Informe o nome completo do catequizando.'); return; }
   if (!semCpf && !isValidCpf(cpfCat)) { showPortalAlert('error', 'CPF do catequizando inválido. Verifique os 11 dígitos ou marque a opção de criança sem CPF.'); return; }
   if (semCpf && !isValidCpf(cpfResp)) { showPortalAlert('error', 'CPF do responsável inválido. Verifique os 11 dígitos.'); return; }
   if (!nascimento) { showPortalAlert('error', 'Informe a data de nascimento.'); return; }
-
-  const ageCheck = validateAgeForEtapa(etapa, nascimento);
-  if (ageCheck.blocking) { showPortalAlert('error', '⚠️ ' + escapeHtml(ageCheck.message)); return; }
 
   if (!sexo) { showPortalAlert('error', 'Selecione o sexo do catequizando.'); return; }
   if (!email || !email.includes('@')) { showPortalAlert('error', 'Informe um e-mail principal válido.'); return; }
@@ -376,6 +534,21 @@ function validateStep3AndProceed() {
     }
   }
 
+  // Classificação automática da Etapa IVC
+  const ivc = classifyIvcStage(nascimento, eucaristia, historico);
+  if (!ivc.eligible) {
+    showPortalAlert('error', '⚠️ ' + escapeHtml(ivc.reason));
+    return;
+  }
+
+  const etapaInput = document.getElementById('f-etapa');
+  if (etapaInput) etapaInput.value = ivc.etapa;
+  const nameEl = document.getElementById('auto-etapa-name');
+  const reasonEl = document.getElementById('auto-etapa-reason');
+  if (nameEl) nameEl.textContent = ivc.etapa;
+  if (reasonEl) reasonEl.textContent = ivc.reason;
+
+  onEtapaChange();
   goToWizardStep(4);
 }
 
@@ -435,10 +608,7 @@ function hidePortalAlert() {
 // ============================================================================
 
 function populateEtapaSelect() {
-  const sel = document.getElementById('f-etapa');
-  const activeStages = (portalConfig.etapasConfig || []).filter(e => e.ativa !== false);
-  sel.innerHTML = '<option value="">Selecione a etapa...</option>' +
-    activeStages.map(e => `<option value="${escapeHtml(e.etapa)}">${escapeHtml(e.etapa)}</option>`).join('');
+  // Etapa agora é definida automaticamente pelo motor IVC (classifyIvcStage)
 }
 
 function onEtapaChange() {
@@ -1022,15 +1192,13 @@ async function handleSubmitNovaInscricao(e) {
       });
     }
 
-    // 7. Envia e-mail de confirmação com sala e pendências (via Apps Script)
+    // 7. Envia e-mail de confirmação com Etapa e Dia/Horário (turma e sala só no encerramento das inscrições)
     if (portalConfig.appsScriptUrl) {
       callAppsScript({
         action: 'send_confirmation_email',
         email,
         nomeCatequizando: nome,
         etapa,
-        turma: alloc.turma,
-        sala: alloc.sala,
         horario,
         semestre,
         pendentes
@@ -1103,9 +1271,12 @@ function renderSuccessScreen(record, pendentes) {
     <div><strong>Catequizando:</strong> ${escapeHtml(record.nome)}</div>
     <div><strong>Semestre:</strong> ${escapeHtml(record.semestre)}</div>
     <div><strong>Etapa:</strong> ${escapeHtml(record.etapa)}</div>
-    <div><strong>Turma / Alocação:</strong> <span class="font-bold ${record.listaEspera ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(record.turma)}</span></div>
-    <div><strong>Sala:</strong> ${escapeHtml(record.sala || 'A confirmar pela Coordenação')}</div>
     <div><strong>Dia / Horário:</strong> ${escapeHtml(record.horario)}</div>
+    <div class="pt-2 text-xs text-slate-600 border-t border-slate-200 mt-2">
+      📌 ${record.listaEspera
+        ? 'Sua inscrição foi registrada na <strong>Lista de Espera</strong>. Avisaremos por e-mail assim que houver vaga.'
+        : 'A <strong>turma</strong> e a <strong>sala</strong> definitivas serão enviadas por e-mail pela Coordenação ao encerrar o período de inscrições.'}
+    </div>
   `;
 
   const pendBox = document.getElementById('sucesso-pendencias-box');

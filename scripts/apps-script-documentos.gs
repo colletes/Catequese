@@ -106,6 +106,8 @@ function doPost(e) {
         return handleSendResubmissionEmail(payload);
       case 'send_waitlist_promoted_email':
         return handleSendWaitlistPromotedEmail(payload);
+      case 'send_final_allocation_emails':
+        return handleSendFinalAllocationEmails(payload);
 
       default:
         return jsonResponse({ ok: false, error: 'Ação não reconhecida: ' + action });
@@ -401,8 +403,6 @@ function handleSendConfirmationEmail(payload) {
 
   const nome = escapeHtml(payload.nomeCatequizando || 'Catequizando');
   const etapa = escapeHtml(payload.etapa || '');
-  const turma = escapeHtml(payload.turma || 'Lista de Espera');
-  const sala = escapeHtml(payload.sala || 'A definir');
   const horario = escapeHtml(payload.horario || '');
   const semestre = escapeHtml(payload.semestre || '');
   const pendentes = Array.isArray(payload.pendentes) ? payload.pendentes : [];
@@ -415,7 +415,7 @@ function handleSendConfirmationEmail(payload) {
       '<ul style="color:#78350f;font-size:13px;margin:0;padding-left:20px;">' +
       pendentes.map(function (d) { return '<li>' + escapeHtml(DOC_TYPE_HUMAN[d] || d) + '</li>'; }).join('') +
       '</ul>' +
-      '<p style="color:#78350f;font-size:12px;margin:10px 0 0 0;">Você pode enviar os documentos faltantes a qualquer momento acessando <strong>"Atualizar minha inscrição"</strong> no portal abaixo.</p>' +
+      '<p style="color:#78350f;font-size:12px;margin:10px 0 0 0;">Você pode enviar os documentos faltantes acessando <strong>"Atualizar minha inscrição"</strong> no portal abaixo.</p>' +
       '</div>';
   } else {
     pendHtml =
@@ -431,10 +431,9 @@ function handleSendConfirmationEmail(payload) {
     '<p style="color:#334155;font-size:14px;">Paz e Bem! A inscrição de <strong>' + nome + '</strong> para o semestre <strong>' + semestre + '</strong> foi registrada.</p>' +
     '<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:16px;font-size:13px;color:#1e293b;">' +
     '<strong>Etapa:</strong> ' + etapa + '<br>' +
-    '<strong>Turma alocada:</strong> ' + turma + '<br>' +
-    '<strong>Sala:</strong> ' + sala + '<br>' +
     '<strong>Dia / Horário:</strong> ' + horario +
     '</div>' +
+    '<p style="color:#475569;font-size:12px;margin-top:12px;">📌 Ao encerramento do período de inscrições, você receberá um novo e-mail oficial informando a <strong>turma</strong>, o <strong>horário</strong> e a <strong>sala</strong> definitivos.</p>' +
     pendHtml +
     '<p style="text-align:center;margin:22px 0;">' +
     '<a href="' + CONFIG.PORTAL_INSCRICAO_URL + '" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;font-size:13px;">Acessar Portal de Inscrição / Atualizar Dados</a>' +
@@ -622,6 +621,67 @@ function handleSendWaitlistPromotedEmail(payload) {
   });
 
   return jsonResponse({ ok: true });
+}
+
+function handleSendFinalAllocationEmails(payload) {
+  verifyFirebaseStaffToken(payload.idToken);
+
+  const recipients = Array.isArray(payload.recipients) ? payload.recipients : [];
+  const semestre = escapeHtml(payload.semestre || '');
+  var sentIds = [];
+  var errors = [];
+
+  recipients.forEach(function (r) {
+    const email = String(r.email || '').toLowerCase().trim();
+    if (!email || email.indexOf('@') === -1) {
+      errors.push((r.nomeCatequizando || r.id || 'Sem nome') + ': e-mail inválido');
+      return;
+    }
+    try {
+      const nome = escapeHtml(r.nomeCatequizando || 'Catequizando');
+      const etapa = escapeHtml(r.etapa || '');
+      const turma = escapeHtml(r.turma || '');
+      const horario = escapeHtml(r.horario || '');
+      const sala = escapeHtml(r.sala || 'A confirmar na recepção');
+
+      const subject = 'Confirmação Final de Turma e Sala — Catequese ICM (' + (r.nomeCatequizando || '') + ')';
+      const htmlBody =
+        '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">' +
+        '<h2 style="color:#065f46;margin-top:0;">🎉 Turma e Sala Confirmadas!</h2>' +
+        '<p style="color:#334155;font-size:14px;">Paz e Bem! Encerramos o período de inscrições do semestre <strong>' + semestre + '</strong>. Confira a alocação oficial de <strong>' + nome + '</strong>:</p>' +
+        '<div style="background:#ecfdf5;border:1px solid #10b981;border-radius:12px;padding:16px;margin:16px 0;font-size:13px;color:#064e3b;line-height:1.7;">' +
+        '<strong>Etapa:</strong> ' + etapa + '<br>' +
+        '<strong>Turma:</strong> ' + turma + '<br>' +
+        '<strong>Horário:</strong> ' + horario + '<br>' +
+        '<strong>Sala:</strong> ' + sala +
+        '</div>' +
+        '<p style="color:#334155;font-size:13px;">Seja muito bem-vindo(a) à nossa caminhada de fé! Em caso de dúvidas ou pendências documentais, acesse seu cadastro no portal.</p>' +
+        '<p style="text-align:center;margin:22px 0;">' +
+        '<a href="' + CONFIG.PORTAL_INSCRICAO_URL + '" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;font-size:13px;">Acessar Meu Cadastro</a>' +
+        '</p>' +
+        '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">' +
+        '<p style="color:#94a3b8;font-size:11px;margin:0;">' + CONFIG.PAROQUIA_NOME + ' • Dúvidas: ' + CONFIG.CONTATO_EMAIL + '</p>' +
+        '</div>';
+
+      MailApp.sendEmail({
+        to: email,
+        subject: subject,
+        htmlBody: htmlBody,
+        name: 'Catequese ICM'
+      });
+      if (r.id) sentIds.push(String(r.id));
+    } catch (e) {
+      errors.push((r.nomeCatequizando || r.email) + ': ' + (e && e.message ? e.message : 'erro'));
+    }
+  });
+
+  return jsonResponse({
+    ok: true,
+    sentCount: sentIds.length,
+    sentIds: sentIds,
+    failedCount: errors.length,
+    errors: errors
+  });
 }
 
 // ============================================================================

@@ -704,7 +704,10 @@
           </div>
         </div>
 
-        <div class="flex justify-end pt-2">
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <button type="button" onclick="window.DocsEngine.closePeriodAndSendFinalEmails()" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+            ✉️ Encerrar Inscrições e Enviar E-mail Final (Turma, Horário e Sala)
+          </button>
           <button type="button" onclick="window.DocsEngine.saveConfig()" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
             💾 Salvar Configurações do Portal
           </button>
@@ -836,12 +839,19 @@
       };
 
       await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').set(payload, { merge: true });
+      const wasOpen = state.config.aberta !== false;
       state.config = payload;
 
       if (typeof window.logAuditEvent === 'function') {
         await window.logAuditEvent('UPDATE_PORTAL_INSCRICOES_CONFIG', 'inscricoes_publicas', { aberta, semestreAtivo });
       }
       alert('✅ Configurações do portal salvas com sucesso!');
+      if (wasOpen && aberta === false) {
+        if (confirm('O período de inscrições foi encerrado. Deseja enviar agora o e-mail final com Etapa, Turma, Horário e Sala para os catequizandos alocados?')) {
+          await closePeriodAndSendFinalEmails({ skipCloseConfirm: true });
+          return;
+        }
+      }
       renderMainView();
     } catch (e) {
       alert('❌ Erro ao salvar configurações: ' + e.message);
@@ -1462,6 +1472,81 @@
     }
   }
 
+  async function closePeriodAndSendFinalEmails(opts = {}) {
+    if (!canConfigurePortal()) return;
+    const semestre = state.config.semestreAtivo || '2027-1';
+    const eligible = state.inscricoes.filter(r =>
+      r.semestre === semestre &&
+      r.statusGeral !== 'cancelada' &&
+      !r.listaEspera &&
+      !r.emailFinalEnviadoEm &&
+      r.email
+    );
+
+    if (!opts.skipCloseConfirm) {
+      if (!confirm(`Encerrar as inscrições do semestre ${semestre} e enviar o e-mail final (com Etapa, Turma, Horário e Sala) para ${eligible.length} catequizando(s) ainda não notificados?`)) {
+        return;
+      }
+    }
+
+    try {
+      // 1. Garante que o portal esteja fechado
+      if (state.config.aberta !== false) {
+        state.config.aberta = false;
+        await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').set({
+          aberta: false,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      }
+
+      if (!eligible.length) {
+        alert('ℹ️ Inscrições encerradas! Todos os catequizandos alocados deste semestre já receberam o e-mail final.');
+        renderMainView();
+        return;
+      }
+
+      const recipients = eligible.map(r => ({
+        id: r.id,
+        email: r.email,
+        nomeCatequizando: r.nome,
+        etapa: r.etapa,
+        turma: r.turma,
+        horario: r.horario || '',
+        sala: r.sala || ''
+      }));
+
+      const res = await callStaffAppsScript({
+        action: 'send_final_allocation_emails',
+        semestre,
+        recipients
+      });
+
+      const nowIso = new Date().toISOString();
+      const sentIds = Array.isArray(res.sentIds) ? res.sentIds : [];
+      for (const id of sentIds) {
+        await window.firebaseDb.collection('inscricoes_publicas').doc(id).update({
+          emailFinalEnviadoEm: nowIso,
+          updatedAt: nowIso
+        });
+        const local = state.inscricoes.find(r => r.id === id);
+        if (local) local.emailFinalEnviadoEm = nowIso;
+      }
+
+      if (typeof window.logAuditEvent === 'function') {
+        await window.logAuditEvent('SEND_FINAL_ALLOCATION_EMAILS', semestre, {
+          sentCount: res.sentCount || sentIds.length,
+          failedCount: res.failedCount || 0
+        });
+      }
+
+      renderMainView();
+      alert(`✅ Período encerrado e ${res.sentCount || sentIds.length} e-mail(s) final(is) enviado(s) com Etapa, Turma, Horário e Sala!` +
+        (res.failedCount ? `\n⚠️ ${res.failedCount} falha(s) registrada(s).` : ''));
+    } catch (e) {
+      alert('❌ Erro ao enviar e-mails finais: ' + e.message);
+    }
+  }
+
   // ==========================================================================
   // UTILITÁRIOS
   // ==========================================================================
@@ -1542,6 +1627,7 @@
     markNotificationRead,
     importStagesFromOrganograma,
     saveConfig,
+    closePeriodAndSendFinalEmails,
     testAppsScriptConnection,
     copyPortalLink
   };
