@@ -97,49 +97,49 @@ async function loadPortalConfiguration() {
 function getDefaultEtapasFallback() {
   return [
     {
-      etapa: 'Etapa 1 • Ano A',
+      etapa: 'Etapa 1 - Ano A',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Santa Teresa (Sala 16)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Etapa 1 • Ano B',
+      etapa: 'Etapa 1 - Ano B',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Protomártires (Sala 01)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Etapa 1 • Ano C',
+      etapa: 'Eucaristia II',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São Mateus (Sala 11)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Etapa 2 • Ano A',
+      etapa: 'Etapa 2 - Ano A',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São João Bosco (Sala 17)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Etapa 3 • Ano A',
+      etapa: 'Etapa 3 - Ano A (Jovens)',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 01', sala: 'Sala São Rafael (Sala 07)', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Etapa 3 • Ano B + Mistagogia',
+      etapa: 'Crisma Jovem',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 02', sala: 'Centro Catequético', capacidade: 25 }] }
       ]
     },
     {
-      etapa: 'Catequese de Adultos',
+      etapa: 'Crisma Adultos',
       ativa: true,
       horarios: [
         { horario: 'Sábado: 08:30 às 10:15', turmas: [{ turma: 'Turma 01', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] },

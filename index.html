@@ -15403,7 +15403,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       "stages": [
             {
                   "id": "pre",
-                  "name": "Etapa 1 • Ano A",
+                  "name": "Etapa 1 - Ano A",
                   "coord": "Priscila Ayres",
                   "vice": "Marilian (Coord. Geral da Eucaristia)",
                   "criteria": "7 a 8 anos",
@@ -15467,7 +15467,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "euc1",
-                  "name": "Etapa 1 • Ano B",
+                  "name": "Etapa 1 - Ano B",
                   "coord": "Sônia",
                   "vice": "Marilian (Coord. Geral da Eucaristia)",
                   "criteria": "09 a 10 anos",
@@ -15507,7 +15507,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "euc2",
-                  "name": "Etapa 1 • Ano C",
+                  "name": "Eucaristia II",
                   "coord": "Lanuzia",
                   "vice": "Marilian (Coord. Geral da Eucaristia)",
                   "criteria": "Ter feito Eucaristia I",
@@ -15633,7 +15633,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "persev",
-                  "name": "Etapa 2 • Ano A",
+                  "name": "Etapa 2 - Ano A",
                   "coord": "Amanda",
                   "vice": "",
                   "criteria": "Menores de 13 anos",
@@ -15663,7 +15663,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "etapa3-jovens",
-                  "name": "Etapa 3 • Ano A",
+                  "name": "Etapa 3 - Ano A (Jovens)",
                   "coord": "Tiago",
                   "vice": "Vinícius Piante",
                   "criteria": "Mínimo: 14 anos",
@@ -15733,7 +15733,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "cj",
-                  "name": "Etapa 3 • Ano B + Mistagogia",
+                  "name": "Crisma Jovem",
                   "coord": "Tiago",
                   "vice": "Vinícius Piante",
                   "criteria": "Mínimo: 14 anos",
@@ -15773,7 +15773,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "ca",
-                  "name": "Catequese de Adultos",
+                  "name": "Crisma Adultos",
                   "coord": "Daniel Marcio Fernandes Andrade",
                   "vice": "",
                   "criteria": "+18 anos",
@@ -16239,8 +16239,30 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   stCa = stSplit;
                 }
                 if (stCa) {
-                  stCa.name = 'Catequese de Adultos';
+                  stCa.name = 'Crisma Adultos';
                 }
+              }
+            });
+
+            // Migração v5 (27/12/2026): Restaura nomes originais mantendo Etapa 1 - Ano A e Etapa 1 - Ano B (e Crisma Adultos unificada)
+            const MIG_2027_STAGE_NAMES_V5 = '2026-12-27T18:10:00.000Z';
+            const FINAL_STAGE_NAMES_V5 = {
+              pre: 'Etapa 1 - Ano A',
+              euc1: 'Etapa 1 - Ano B',
+              euc2: 'Eucaristia II',
+              persev: 'Etapa 2 - Ano A',
+              'etapa3-jovens': 'Etapa 3 - Ano A (Jovens)',
+              cj: 'Crisma Jovem',
+              ca: 'Crisma Adultos'
+            };
+            ['org-2027', 'org-2028'].forEach(orgKey => {
+              if (parsed[orgKey] && Array.isArray(parsed[orgKey].stages) && (!parsed[orgKey].updatedAt || parsed[orgKey].updatedAt < MIG_2027_STAGE_NAMES_V5)) {
+                parsed[orgKey].updatedAt = MIG_2027_STAGE_NAMES_V5;
+                parsed[orgKey].stages.forEach(st => {
+                  if (st && st.id && FINAL_STAGE_NAMES_V5[st.id]) {
+                    st.name = FINAL_STAGE_NAMES_V5[st.id];
+                  }
+                });
               }
             });
 
@@ -16292,8 +16314,8 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
     function canonicalizeEtapaKey(etapa) {
       if (!etapa) return '';
-      if (etapa === 'Etapa 1 • Ano A' || etapa === 'Etapa 1 IVC Ano A' || etapa === 'Pré-Eucaristia') return 'Pré Eucaristia';
-      if (etapa === 'Etapa 1 • Ano B') return 'Eucaristia I';
+      if (etapa === 'Etapa 1 - Ano A' || etapa === 'Etapa 1 • Ano A' || etapa === 'Etapa 1 IVC Ano A' || etapa === 'Pré-Eucaristia') return 'Pré Eucaristia';
+      if (etapa === 'Etapa 1 - Ano B' || etapa === 'Etapa 1 • Ano B') return 'Eucaristia I';
       if (etapa === 'Etapa 1 • Ano C') return 'Eucaristia II';
       if (etapa === 'Etapa 2 • Ano A' || etapa === 'Etapa 2 - Ano A') return 'Perseverança';
       if (etapa === 'Etapa 3 • Ano A' || etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Etapa 3 • Ano B + Mistagogia') return 'Crisma Jovem';
@@ -16305,26 +16327,26 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       if (!etapa) return '';
       const yr = typeof yearOverride === 'number' ? yearOverride : (typeof getActivePastoralYear === 'function' ? getActivePastoralYear() : 2026);
       if (yr >= 2027) {
-        if (etapa === 'Pré Eucaristia' || etapa === 'Pré-Eucaristia' || etapa === 'Etapa 1 IVC Ano A' || etapa === 'Etapa 1 • Ano A') {
-          return 'Etapa 1 • Ano A';
+        if (etapa === 'Pré Eucaristia' || etapa === 'Pré-Eucaristia' || etapa === 'Etapa 1 IVC Ano A' || etapa === 'Etapa 1 • Ano A' || etapa === 'Etapa 1 - Ano A') {
+          return 'Etapa 1 - Ano A';
         }
-        if (etapa === 'Eucaristia I' || etapa === 'Etapa 1 • Ano B') {
-          return 'Etapa 1 • Ano B';
+        if (etapa === 'Eucaristia I' || etapa === 'Etapa 1 • Ano B' || etapa === 'Etapa 1 - Ano B') {
+          return 'Etapa 1 - Ano B';
         }
         if (etapa === 'Eucaristia II' || etapa === 'Etapa 1 • Ano C') {
-          return 'Etapa 1 • Ano C';
+          return 'Eucaristia II';
         }
         if (etapa === 'Perseverança' || etapa === 'Etapa 2 - Ano A' || etapa === 'Etapa 2 • Ano A') {
-          return 'Etapa 2 • Ano A';
+          return 'Etapa 2 - Ano A';
         }
         if (etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Etapa 3 • Ano A') {
-          return 'Etapa 3 • Ano A';
+          return 'Etapa 3 - Ano A (Jovens)';
         }
         if (etapa === 'Crisma Jovem' || etapa === 'Etapa 3 • Ano B + Mistagogia') {
-          return 'Etapa 3 • Ano B + Mistagogia';
+          return 'Crisma Jovem';
         }
         if (etapa === 'Etapa 3 (Adultos)' || etapa === 'COIC Supletiva (Adultos)' || etapa === 'Crisma Adultos' || etapa === 'Catecumenato de Adultos' || etapa === 'Catequese de Adultos') {
-          return 'Catequese de Adultos';
+          return 'Crisma Adultos';
         }
       }
       return etapa;
@@ -16334,32 +16356,32 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       const yr = typeof getActivePastoralYear === 'function' ? getActivePastoralYear() : 2026;
       const is2027Plus = yr >= 2027;
       document.querySelectorAll('option[value="Pré Eucaristia"], option[value="Pré-Eucaristia"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Etapa 1 • Ano A' : opt.value;
+        opt.textContent = is2027Plus ? 'Etapa 1 - Ano A' : opt.value;
       });
       document.querySelectorAll('option[value="Eucaristia I"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Etapa 1 • Ano B' : 'Eucaristia I';
+        opt.textContent = is2027Plus ? 'Etapa 1 - Ano B' : 'Eucaristia I';
       });
       document.querySelectorAll('option[value="Eucaristia II"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Etapa 1 • Ano C' : 'Eucaristia II';
+        opt.textContent = 'Eucaristia II';
       });
       document.querySelectorAll('option[value="Perseverança"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Etapa 2 • Ano A' : 'Perseverança';
+        opt.textContent = is2027Plus ? 'Etapa 2 - Ano A' : 'Perseverança';
       });
       document.querySelectorAll('option[value="Crisma Jovem"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Etapa 3 • Ano B + Mistagogia' : 'Crisma Jovem';
+        opt.textContent = 'Crisma Jovem';
       });
       document.querySelectorAll('option[value="Crisma Adultos"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Catequese de Adultos' : 'Crisma Adultos';
+        opt.textContent = 'Crisma Adultos';
       });
       // Injeta/remove opções dinâmicas das etapas divididas de 2027+ em todos os selects que listam Crisma Jovem
       document.querySelectorAll('select').forEach(sel => {
         const optCj = sel.querySelector('option[value="Crisma Jovem"]');
         if (optCj) {
-          let optE3J = sel.querySelector('option[value="Etapa 3 • Ano A"]');
+          let optE3J = sel.querySelector('option[value="Etapa 3 - Ano A (Jovens)"]');
           if (is2027Plus && !optE3J) {
             optE3J = document.createElement('option');
-            optE3J.value = 'Etapa 3 • Ano A';
-            optE3J.textContent = 'Etapa 3 • Ano A';
+            optE3J.value = 'Etapa 3 - Ano A (Jovens)';
+            optE3J.textContent = 'Etapa 3 - Ano A (Jovens)';
             optE3J.dataset.dynamicStage2027 = '1';
             sel.insertBefore(optE3J, optCj);
           } else if (!is2027Plus && optE3J && optE3J.dataset.dynamicStage2027 === '1') {
@@ -16367,7 +16389,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             optE3J.remove();
           }
         }
-        // Remove eventual opção duplicada de adultos caso exista
+        // Remove eventual opção duplicada antiga
         const oldOptE3A = sel.querySelector('option[value="COIC Supletiva (Adultos)"]');
         if (oldOptE3A && oldOptE3A.dataset.dynamicStage2027 === '1') {
           oldOptE3A.remove();

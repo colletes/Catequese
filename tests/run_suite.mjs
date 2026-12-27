@@ -943,16 +943,16 @@ async function main() {
   // ==========================================================================
   suite('7. Verificações Estruturais (RICA 2027, 2028 oculto, Sem WebP, Firestore Rules)');
 
-  await test('index.html contém as 7 etapas RICA unificadas em org-2027 e oculta org-2028', () => {
+  await test('index.html contém os nomes finais das 7 etapas em org-2027 e oculta org-2028', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     for (const name of [
-      'Etapa 1 • Ano A',
-      'Etapa 1 • Ano B',
-      'Etapa 1 • Ano C',
-      'Etapa 2 • Ano A',
-      'Etapa 3 • Ano A',
-      'Etapa 3 • Ano B + Mistagogia',
-      'Catequese de Adultos'
+      'Etapa 1 - Ano A',
+      'Etapa 1 - Ano B',
+      'Eucaristia II',
+      'Etapa 2 - Ano A',
+      'Etapa 3 - Ano A (Jovens)',
+      'Crisma Jovem',
+      'Crisma Adultos'
     ]) {
       assert.ok(html.includes(`"name": "${name}"`), `Etapa "${name}" não encontrada em index.html`);
     }
