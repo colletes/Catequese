@@ -121,7 +121,8 @@
   // Merge construtivo automático de novas inscrições públicas para turma_alunos (nunca sobrescreve existentes)
   async function syncUnmergedPortalEnrollmentsToTurmaAlunos() {
     if (!canViewAndManageDocuments() || !window.firebaseDb) return;
-    const pendingMerge = state.inscricoes.filter(r => r.turmaKey && !r.listaEspera && r.mergedIntoTurma !== true);
+    // 1. Merge construtivo de novas inscrições ativas para turma_alunos
+    const pendingMerge = state.inscricoes.filter(r => r.turmaKey && !r.listaEspera && r.statusGeral !== 'cancelada' && r.mergedIntoTurma !== true);
     for (const rec of pendingMerge) {
       try {
         const ref = window.firebaseDb.collection('turma_alunos').doc(rec.turmaKey);
@@ -165,6 +166,28 @@
         rec.mergedIntoTurma = true;
       } catch (e) {
         console.warn('Aviso no merge construtivo para turma_alunos:', rec.id, e);
+      }
+    }
+
+    // 2. Remove de turma_alunos inscrições que foram canceladas pela família no portal público
+    const cancelledToRemove = state.inscricoes.filter(r => r.turmaKey && r.statusGeral === 'cancelada' && r.mergedIntoTurma === true);
+    for (const rec of cancelledToRemove) {
+      try {
+        const ref = window.firebaseDb.collection('turma_alunos').doc(rec.turmaKey);
+        await window.firebaseDb.runTransaction(async tx => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) return;
+          const existing = snap.data() || {};
+          const alunos = Array.isArray(existing.alunos) ? existing.alunos : [];
+          const nextAlunos = alunos.filter(a => a.inscricaoId !== rec.id && a.id !== rec.id);
+          if (nextAlunos.length !== alunos.length) {
+            tx.set(ref, { alunos: nextAlunos, updatedAt: new Date().toISOString() }, { merge: true });
+          }
+        });
+        await window.firebaseDb.collection('inscricoes_publicas').doc(rec.id).update({ mergedIntoTurma: false });
+        rec.mergedIntoTurma = false;
+      } catch (e) {
+        console.warn('Aviso ao remover cancelada de turma_alunos:', rec.id, e);
       }
     }
   }
@@ -280,7 +303,7 @@
     if (String(al.batizado || '').toLowerCase().includes('sim')) {
       docs.batismo = { obrigatorio: true, status: isPresent(al.comprovanteBatismo) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovanteBatismo) };
     }
-    if ((etapaLower.includes('crisma') || etapaLower.includes('adulto')) && String(al.primeiraEucaristia || '').toLowerCase().includes('sim')) {
+    if ((etapaLower.includes('crisma') || etapaLower.includes('etapa 3') || etapaLower.includes('adulto')) && String(al.primeiraEucaristia || '').toLowerCase().includes('sim')) {
       docs.eucaristia = { obrigatorio: true, status: isPresent(al.comprovanteEucaristia) ? 'aprovado' : 'pendente', fileId: '', legacyUrl: extractUrl(al.comprovanteEucaristia) };
     }
     if (etapaLower.includes('adulto') && String(al.estadoCivil || '').toLowerCase().includes('católica')) {
@@ -327,10 +350,10 @@
     const canManage = canViewAndManageDocuments();
     const canConfig = canConfigurePortal();
 
-    const total = state.mergedRows.length;
-    const comPendencia = state.mergedRows.filter(r => r.pendenciasCount > 0).length;
-    const aguardandoConf = state.mergedRows.filter(r => r.pendenciasCount === 0 && hasStatus(r, 'enviado')).length;
-    const completos = state.mergedRows.filter(r => r.pendenciasCount === 0 && !hasStatus(r, 'enviado')).length;
+    const total = state.mergedRows.filter(r => r.statusGeral !== 'cancelada').length;
+    const comPendencia = state.mergedRows.filter(r => r.statusGeral !== 'cancelada' && r.pendenciasCount > 0).length;
+    const aguardandoConf = state.mergedRows.filter(r => r.statusGeral !== 'cancelada' && r.pendenciasCount === 0 && hasStatus(r, 'enviado')).length;
+    const completos = state.mergedRows.filter(r => r.statusGeral !== 'cancelada' && r.pendenciasCount === 0 && !hasStatus(r, 'enviado')).length;
     const scopedNotifs = state.notifications.filter(isRowInUserScope);
     const { email } = getAuthContext();
     const unreadNotifs = scopedNotifs.filter(n => !Array.isArray(n.lidaPor) || !n.lidaPor.includes(email)).length;
@@ -435,6 +458,7 @@
             <option value="conferencia">🔵 Aguardando conferência</option>
             <option value="completo">✅ Completos / Aprovados</option>
             <option value="espera">⏳ Lista de Espera</option>
+            <option value="cancelada">🚫 Canceladas</option>
           </select>
         </div>
 
@@ -468,6 +492,9 @@
 
     const filtered = state.mergedRows.filter(r => {
       if (etapaF && r.etapa !== etapaF) return false;
+      const isCancelada = r.statusGeral === 'cancelada';
+      if (statusF === 'cancelada' && !isCancelada) return false;
+      if (statusF !== 'cancelada' && isCancelada) return false;
       if (statusF === 'pendente' && !(r.pendenciasCount > 0)) return false;
       if (statusF === 'conferencia' && !(r.pendenciasCount === 0 && hasStatus(r, 'enviado'))) return false;
       if (statusF === 'completo' && !(r.pendenciasCount === 0 && !hasStatus(r, 'enviado'))) return false;
@@ -891,7 +918,11 @@
             <h3 id="dossie-modal-title" class="text-base sm:text-lg font-bold font-heading">Dossiê Documental</h3>
             <p id="dossie-modal-subtitle" class="text-xs text-slate-300"></p>
           </div>
-          <button type="button" onclick="window.DocsEngine.closeDossieModal()" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-white/10 cursor-pointer">✕</button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-admin-promote-waitlist" onclick="window.DocsEngine.promoteFromWaitlist()" class="hidden px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">⬆️ Promover p/ Turma</button>
+            <button type="button" id="btn-admin-cancel-inscricao" onclick="window.DocsEngine.cancelInscricao()" class="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">🚫 Cancelar Inscrição</button>
+            <button type="button" onclick="window.DocsEngine.closeDossieModal()" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-white/10 cursor-pointer">✕</button>
+          </div>
         </div>
         <div id="dossie-modal-body" class="grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-y-auto">
           <div id="dossie-docs-col" class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 sm:p-5 space-y-3 overflow-y-auto max-h-[75vh]"></div>
@@ -910,6 +941,15 @@
     document.getElementById('dossie-modal-title').textContent = `📂 ${row.nome}`;
     document.getElementById('dossie-modal-subtitle').textContent =
       `${row.etapa} • ${row.turma} • Semestre ${row.semestre || ''} • ${row.email || 'Sem e-mail'}`;
+
+    const btnPromote = document.getElementById('btn-admin-promote-waitlist');
+    if (btnPromote) {
+      if (row.listaEspera && row.statusGeral !== 'cancelada') {
+        btnPromote.classList.remove('hidden');
+      } else {
+        btnPromote.classList.add('hidden');
+      }
+    }
 
     const col = document.getElementById('dossie-docs-col');
     const docs = row.documentos || {};
@@ -1179,20 +1219,28 @@
       createdAt: nowIso
     });
 
+    let emailSent = false;
     if (row.email && state.config.appsScriptUrl) {
-      callStaffAppsScript({
-        action: 'send_resubmission_email',
-        email: row.email,
-        nomeCatequizando: row.nome,
-        tipoDoc: docKey,
-        motivo: motivo.trim()
-      }).catch(err => console.warn('Aviso ao enviar e-mail de reenvio:', err));
+      try {
+        await callStaffAppsScript({
+          action: 'send_resubmission_email',
+          email: row.email,
+          nomeCatequizando: row.nome,
+          tipoDoc: docKey,
+          motivo: motivo.trim()
+        });
+        emailSent = true;
+      } catch (err) {
+        console.warn('Aviso ao enviar e-mail de reenvio:', err);
+      }
     }
 
     if (typeof window.logAuditEvent === 'function') {
-      window.logAuditEvent('REQUEST_DOC_RESUBMISSION', row.nome, { docKey, motivo: motivo.trim() });
+      window.logAuditEvent('REQUEST_DOC_RESUBMISSION', row.nome, { docKey, motivo: motivo.trim(), emailSent });
     }
-    alert('✅ Reenvio solicitado! O catequizando/responsável foi notificado por e-mail.');
+    alert(emailSent
+      ? '✅ Reenvio solicitado! O catequizando/responsável foi notificado por e-mail.'
+      : '✅ Reenvio solicitado e registrado na plataforma (e-mail não enviado — verifique o e-mail cadastrado ou a URL do Apps Script).');
   }
 
   async function deleteDocument(rowId, docKey) {
@@ -1228,6 +1276,188 @@
       alert('🗑️ Documento excluído com sucesso.');
     } catch (e) {
       alert('❌ Erro ao excluir documento: ' + e.message);
+    }
+  }
+
+  async function promoteFromWaitlist(rowIdArg) {
+    if (!canViewAndManageDocuments()) return;
+    const rowId = rowIdArg || state.selectedRowId;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row || !row.listaEspera || row.statusGeral === 'cancelada') return;
+
+    const stageObj = (state.config.etapasConfig || []).find(e => e.etapa === row.etapa);
+    const slot = stageObj && (stageObj.horarios || []).find(h => h.horario === row.horario);
+    const candidateTurmas = (slot && slot.turmas && slot.turmas.length)
+      ? slot.turmas
+      : (stageObj && stageObj.horarios ? stageObj.horarios.flatMap(h => h.turmas || []) : []);
+
+    if (!candidateTurmas.length) {
+      alert('Nenhuma turma configurada para esta etapa. Importe as etapas do Organograma em "Configurar Inscrições & Vagas".');
+      return;
+    }
+
+    try {
+      // Seleciona atomicamente a turma com menos alunos disponíveis
+      const target = await window.firebaseDb.runTransaction(async tx => {
+        let best = null;
+        for (const t of candidateTurmas) {
+          const key = `${row.etapa}__${t.turma}`;
+          const ref = window.firebaseDb.collection('inscricoes_vagas').doc(key);
+          const snap = await tx.get(ref);
+          const occ = snap.exists ? Number((snap.data() || {}).ocupadas || 0) : 0;
+          if (!best || occ < best.ocupadas) {
+            best = { turma: t.turma, sala: t.sala || '', turmaKey: key, ocupadas: occ, ref };
+          }
+        }
+        tx.set(best.ref, {
+          etapa: row.etapa,
+          turma: best.turma,
+          ocupadas: best.ocupadas + 1,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        return best;
+      });
+
+      const nowIso = new Date().toISOString();
+      await window.firebaseDb.collection('inscricoes_publicas').doc(row.id).update({
+        listaEspera: false,
+        turma: target.turma,
+        sala: target.sala,
+        turmaKey: target.turmaKey,
+        mergedIntoTurma: false,
+        promovidoEm: nowIso,
+        updatedAt: nowIso
+      });
+
+      row.listaEspera = false;
+      row.turma = target.turma;
+      row.sala = target.sala;
+      row.turmaKey = target.turmaKey;
+      row.mergedIntoTurma = false;
+
+      // Garante merge construtivo imediato em turma_alunos
+      await syncUnmergedPortalEnrollmentsToTurmaAlunos();
+
+      // Notifica família por e-mail via Apps Script
+      let emailSent = false;
+      if (row.email && state.config.appsScriptUrl) {
+        try {
+          await callStaffAppsScript({
+            action: 'send_waitlist_promoted_email',
+            email: row.email,
+            nomeCatequizando: row.nome,
+            etapa: row.etapa,
+            turma: target.turma,
+            sala: target.sala,
+            horario: row.horario || ''
+          });
+          emailSent = true;
+        } catch (e) {
+          console.warn('Aviso ao enviar e-mail de promoção da lista de espera:', e);
+        }
+      }
+
+      if (typeof window.logAuditEvent === 'function') {
+        await window.logAuditEvent('PROMOTE_WAITLIST', row.nome, { inscricaoId: row.id, turma: target.turma, sala: target.sala, emailSent });
+      }
+
+      renderDossieModalContent(row);
+      renderMainView();
+      alert(`🎉 ${row.nome} promovido(a) para ${target.turma} (${target.sala || 'Sala definida'})${emailSent ? ' e família notificada por e-mail!' : '!'}`);
+    } catch (e) {
+      alert('❌ Erro ao promover da Lista de Espera: ' + e.message);
+    }
+  }
+
+  async function cancelInscricao(rowIdArg) {
+    if (!canViewAndManageDocuments()) return;
+    const rowId = rowIdArg || state.selectedRowId;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row || row.statusGeral === 'cancelada') return;
+
+    if (!confirm(`Confirmar cancelamento da inscrição de ${row.nome} (${row.etapa} • ${row.turma})? A vaga será liberada e os arquivos anexados serão movidos para a lixeira do Drive.`)) {
+      return;
+    }
+    const motivo = (prompt('Motivo do cancelamento:', 'Solicitação da Secretaria / Coordenação') || 'Cancelado pela equipe').trim();
+
+    try {
+      // 1. Move arquivos do Drive para a lixeira
+      const fileIds = Object.values(row.documentos || {}).map(d => d && d.fileId).filter(Boolean);
+      for (const fid of fileIds) {
+        try {
+          await callStaffAppsScript({ action: 'admin_delete_document', fileId: fid });
+        } catch (e) {
+          console.warn('Aviso ao excluir arquivo do Drive no cancelamento:', fid, e);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const { email } = getAuthContext();
+      const clearedDocs = {};
+      Object.keys(row.documentos || {}).forEach(k => {
+        clearedDocs[k] = Object.assign({}, row.documentos[k], { fileId: '', status: 'cancelado' });
+      });
+
+      // 2. Atualiza status em inscricoes_publicas (preserva registro para auditoria LGPD)
+      if (row.source === 'portal_publico') {
+        await window.firebaseDb.collection('inscricoes_publicas').doc(row.id).update({
+          statusGeral: 'cancelada',
+          canceladaEm: nowIso,
+          canceladaPor: email || 'equipe',
+          motivoCancelamento: motivo,
+          pendenciasCount: 0,
+          pendentesKeys: [],
+          documentos: clearedDocs,
+          updatedAt: nowIso
+        });
+      }
+
+      // 3. Libera trava de duplicidade
+      if (row.dedupeKey) {
+        await window.firebaseDb.collection('inscricoes_dedupe').doc(row.dedupeKey).set({
+          exists: false,
+          cancelledAt: nowIso,
+          inscricaoId: row.id
+        }, { merge: true });
+      }
+
+      // 4. Libera vaga em inscricoes_vagas
+      if (!row.listaEspera && row.turmaKey) {
+        const vagaRef = window.firebaseDb.collection('inscricoes_vagas').doc(row.turmaKey);
+        await window.firebaseDb.runTransaction(async tx => {
+          const vSnap = await tx.get(vagaRef);
+          const cur = vSnap.exists ? Number((vSnap.data() || {}).ocupadas || 0) : 0;
+          tx.set(vagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
+        });
+
+        // 5. Remove apenas este aluno de turma_alunos (preserva todos os demais alunos!)
+        const turmaRef = window.firebaseDb.collection('turma_alunos').doc(row.turmaKey);
+        await window.firebaseDb.runTransaction(async tx => {
+          const tSnap = await tx.get(turmaRef);
+          if (!tSnap.exists) return;
+          const tData = tSnap.data() || {};
+          const alunos = Array.isArray(tData.alunos) ? tData.alunos : [];
+          const filteredAlunos = alunos.filter(a => a.inscricaoId !== row.id && a.id !== row.id);
+          if (filteredAlunos.length !== alunos.length) {
+            tx.set(turmaRef, { alunos: filteredAlunos, updatedAt: nowIso }, { merge: true });
+          }
+        });
+      }
+
+      row.statusGeral = 'cancelada';
+      row.pendenciasCount = 0;
+      row.documentos = clearedDocs;
+
+      if (typeof window.logAuditEvent === 'function') {
+        await window.logAuditEvent('CANCEL_INSCRICAO', row.nome, { inscricaoId: row.id, motivo, trashedFiles: fileIds.length });
+      }
+
+      closeDossieModal();
+      updateSidebarPendingBadge();
+      renderMainView();
+      alert('🚫 Inscrição cancelada com sucesso. Vaga e trava de CPF liberadas.');
+    } catch (e) {
+      alert('❌ Erro ao cancelar inscrição: ' + e.message);
     }
   }
 
@@ -1306,6 +1536,8 @@
     approveDocument,
     requestResubmission,
     deleteDocument,
+    promoteFromWaitlist,
+    cancelInscricao,
     markNotificationRead,
     importStagesFromOrganograma,
     saveConfig,

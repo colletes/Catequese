@@ -90,6 +90,8 @@ function doPost(e) {
         return handleVerifyOtp(payload);
       case 'send_confirmation_email':
         return handleSendConfirmationEmail(payload);
+      case 'public_cancel_documents':
+        return handlePublicCancelDocuments(payload);
 
       // Fluxo interno (exige Firebase ID Token + RBAC: Master Admin, Coord. Geral, Vice Geral, Secretaria)
       case 'view_document':
@@ -100,6 +102,8 @@ function doPost(e) {
         return handleAdminDeleteDocument(payload);
       case 'send_resubmission_email':
         return handleSendResubmissionEmail(payload);
+      case 'send_waitlist_promoted_email':
+        return handleSendWaitlistPromotedEmail(payload);
 
       default:
         return jsonResponse({ ok: false, error: 'Ação não reconhecida: ' + action });
@@ -447,6 +451,47 @@ function handleSendConfirmationEmail(payload) {
   return jsonResponse({ ok: true });
 }
 
+function handlePublicCancelDocuments(payload) {
+  if (!verifyFamilySessionToken(payload.email, payload.sessionToken)) {
+    return jsonResponse({ ok: false, error: 'Sessão expirada. Solicite um novo código de verificação por e-mail.' });
+  }
+  const fileIds = Array.isArray(payload.fileIds) ? payload.fileIds : [];
+  const trashed = [];
+  fileIds.forEach(function (fid) {
+    if (!fid) return;
+    try {
+      DriveApp.getFileById(String(fid)).setTrashed(true);
+      trashed.push(String(fid));
+    } catch (e) {
+      // Ignora arquivo já removido
+    }
+  });
+
+  const email = String(payload.email || '').toLowerCase().trim();
+  if (email && email.indexOf('@') !== -1) {
+    try {
+      const nome = escapeHtml(payload.nomeCatequizando || 'Catequizando');
+      const motivo = escapeHtml(payload.motivo || 'Solicitado pela família no Portal.');
+      MailApp.sendEmail({
+        to: email,
+        subject: 'Confirmação de Cancelamento de Inscrição — Catequese ICM',
+        htmlBody:
+          '<div style="font-family:Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">' +
+          '<h2 style="color:#0f172a;margin-top:0;">Inscrição Cancelada</h2>' +
+          '<p style="color:#334155;font-size:14px;">Confirmamos o cancelamento da inscrição de <strong>' + nome + '</strong>.</p>' +
+          '<p style="color:#475569;font-size:13px;"><strong>Motivo:</strong> ' + motivo + '</p>' +
+          '<p style="color:#64748b;font-size:12px;">A vaga foi liberada e os documentos anexados foram removidos do armazenamento. Caso deseje realizar uma nova inscrição futuramente, basta acessar o portal novamente.</p>' +
+          '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">' +
+          '<p style="color:#94a3b8;font-size:11px;margin:0;">' + CONFIG.PAROQUIA_NOME + '</p>' +
+          '</div>',
+        name: 'Catequese ICM'
+      });
+    } catch (e) {}
+  }
+
+  return jsonResponse({ ok: true, trashedCount: trashed.length, trashedIds: trashed });
+}
+
 // ============================================================================
 // HANDLERS PRIVADOS (APENAS SECRETARIA, COORD. GERAL, VICE GERAL E MASTER ADMIN)
 // ============================================================================
@@ -520,6 +565,48 @@ function handleSendResubmissionEmail(payload) {
     '<p style="color:#334155;font-size:13px;">Acesse o portal abaixo, clique em <strong>"Já fiz inscrição — Atualizar dados/documentos"</strong>, informe este e-mail e envie a nova versão legível (frente e verso).</p>' +
     '<p style="text-align:center;margin:22px 0;">' +
     '<a href="' + CONFIG.PORTAL_INSCRICAO_URL + '" style="display:inline-block;background:#9f1239;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;font-size:13px;">Reenviar Documento Agora</a>' +
+    '</p>' +
+    '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">' +
+    '<p style="color:#94a3b8;font-size:11px;margin:0;">' + CONFIG.PAROQUIA_NOME + ' • Dúvidas: ' + CONFIG.CONTATO_EMAIL + '</p>' +
+    '</div>';
+
+  MailApp.sendEmail({
+    to: email,
+    subject: subject,
+    htmlBody: htmlBody,
+    name: 'Catequese ICM'
+  });
+
+  return jsonResponse({ ok: true });
+}
+
+function handleSendWaitlistPromotedEmail(payload) {
+  verifyFirebaseStaffToken(payload.idToken);
+
+  const email = String(payload.email || '').toLowerCase().trim();
+  if (!email || email.indexOf('@') === -1) {
+    return jsonResponse({ ok: false, error: 'E-mail do catequizando/responsável não cadastrado.' });
+  }
+
+  const nome = escapeHtml(payload.nomeCatequizando || 'Catequizando');
+  const etapa = escapeHtml(payload.etapa || '');
+  const turma = escapeHtml(payload.turma || '');
+  const sala = escapeHtml(payload.sala || 'A confirmar');
+  const horario = escapeHtml(payload.horario || '');
+
+  const subject = 'Vaga Confirmada na Catequese! — ' + (payload.nomeCatequizando || '');
+  const htmlBody =
+    '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">' +
+    '<h2 style="color:#065f46;margin-top:0;">🎉 Boa notícia! Vaga Confirmada!</h2>' +
+    '<p style="color:#334155;font-size:14px;">Paz e Bem! <strong>' + nome + '</strong> foi promovido(a) da Lista de Espera e já está alocado(a) em uma turma oficial:</p>' +
+    '<div style="background:#ecfdf5;border:1px solid #10b981;border-radius:12px;padding:16px;margin:16px 0;font-size:13px;color:#064e3b;">' +
+    '<strong>Etapa:</strong> ' + etapa + '<br>' +
+    '<strong>Turma:</strong> ' + turma + '<br>' +
+    '<strong>Sala:</strong> ' + sala + '<br>' +
+    '<strong>Dia / Horário:</strong> ' + horario +
+    '</div>' +
+    '<p style="text-align:center;margin:22px 0;">' +
+    '<a href="' + CONFIG.PORTAL_INSCRICAO_URL + '" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;font-size:13px;">Acessar Meu Cadastro</a>' +
     '</p>' +
     '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">' +
     '<p style="color:#94a3b8;font-size:11px;margin:0;">' + CONFIG.PAROQUIA_NOME + ' • Dúvidas: ' + CONFIG.CONTATO_EMAIL + '</p>' +

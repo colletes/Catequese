@@ -157,19 +157,36 @@ service cloud.firestore {
       allow delete: if isCoordOrAdmin();
     }
 
-    // Trava de duplicidade por CPF / Criança+Responsável (sem PII, apenas get)
+    // Trava de duplicidade por CPF / Criança+Responsável (sem PII, apenas get; update só para liberar após cancelamento)
     match /inscricoes_dedupe/{dedupeKey} {
       allow get: if true;
       allow list: if isCoordOrAdmin() || isSecretaria();
       allow create: if true;
-      allow update, delete: if isCoordOrAdmin();
+      allow update: if isCoordOrAdmin() || isSecretaria() || request.resource.data.exists == false;
+      allow delete: if isCoordOrAdmin() || isSecretaria();
+    }
+
+    // Índice privado de inscrições por hash do e-mail da família (sem PII; bloqueia list público)
+    match /inscricoes_familias/{emailHash} {
+      allow get: if true;
+      allow list: if isCoordOrAdmin() || isSecretaria();
+      allow create, update: if true;
+      allow delete: if isCoordOrAdmin();
     }
 
     // Dossiês de Inscrições Públicas (arquivos ficam privados no Google Drive via Apps Script)
+    // list bloqueado para público (LGPD); update público restrito apenas a campos editáveis da família
     match /inscricoes_publicas/{inscricaoId} {
-      allow read: if true;
+      allow list: if isAuthenticated();
+      allow get: if isAuthenticated() || resource != null;
       allow create: if request.resource.data.lgpdAceito == true && request.resource.data.nome is string;
-      allow update: if true;
+      allow update: if isAuthenticated() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'telefone', 'estadoCivil', 'endereco', 'telefoneMae', 'telefonePai',
+          'observacoes', 'documentos', 'pendenciasCount', 'pendentesKeys',
+          'statusGeral', 'canceladaEm', 'canceladaPor', 'motivoCancelamento', 'updatedAt'
+        ])
+      );
       allow delete: if isCoordOrAdmin() || isSecretaria();
     }
 

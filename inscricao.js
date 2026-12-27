@@ -232,6 +232,7 @@ function onEtapaChange() {
     }).join('');
 
   refreshConditionalDocFields();
+  refreshAgeValidationHint();
 }
 
 function onHorarioChange() {
@@ -297,6 +298,136 @@ function computeBalancedAllocation(etapaName, horarioName) {
   return Object.assign({ listaEspera: false, vagasRestantesNoHorario: totalFree }, best);
 }
 
+// Reserva atômica de vaga via transação Firestore (evita race condition na última vaga)
+async function reserveBalancedSlotTransaction(etapaName, horarioName) {
+  const stageObj = (portalConfig.etapasConfig || []).find(e => e.etapa === etapaName);
+  const slot = stageObj && (stageObj.horarios || []).find(h => h.horario === horarioName);
+  const turmas = (slot && slot.turmas) || [];
+  if (!turmas.length) {
+    return { listaEspera: true, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
+  }
+
+  return await publicDb.runTransaction(async tx => {
+    let best = null;
+    for (const t of turmas) {
+      const cap = Number(t.capacidade || 25);
+      const key = `${etapaName}__${t.turma}`;
+      const ref = publicDb.collection('inscricoes_vagas').doc(key);
+      const snap = await tx.get(ref);
+      const occ = snap.exists ? Number((snap.data() || {}).ocupadas || 0) : 0;
+      if (occ < cap) {
+        if (!best || occ < best.ocupadas) {
+          best = {
+            turma: t.turma,
+            sala: t.sala || '',
+            catequistas: t.catequistas || '',
+            capacidade: cap,
+            ocupadas: occ,
+            turmaKey: key,
+            ref
+          };
+        }
+      }
+    }
+
+    if (!best) {
+      return { listaEspera: true, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
+    }
+
+    tx.set(best.ref, {
+      etapa: etapaName,
+      turma: best.turma,
+      ocupadas: best.ocupadas + 1,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+
+    turmaCountsMap[best.turmaKey] = best.ocupadas + 1;
+
+    return {
+      listaEspera: false,
+      turma: best.turma,
+      sala: best.sala,
+      catequistas: best.catequistas,
+      capacidade: best.capacidade,
+      ocupadas: best.ocupadas + 1,
+      turmaKey: best.turmaKey
+    };
+  });
+}
+
+// Validação de faixa etária RICA (incluindo regra dos 13 anos / 6 meses para Etapa 3 e 18+ para Adultos)
+function validateAgeForEtapa(etapa, nascimentoStr, refDateArg) {
+  if (!etapa || !nascimentoStr) return { valid: true, blocking: false, message: '' };
+  const parts = String(nascimentoStr).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return { valid: true, blocking: false, message: '' };
+
+  const dob = new Date(parts[0], parts[1] - 1, parts[2]);
+  const ref = refDateArg ? new Date(refDateArg) : new Date();
+  if (isNaN(dob.getTime()) || dob > ref) {
+    return { valid: false, blocking: true, message: 'Data de nascimento inválida (no futuro).' };
+  }
+
+  let age = ref.getFullYear() - dob.getFullYear();
+  const mDiff = ref.getMonth() - dob.getMonth();
+  if (mDiff < 0 || (mDiff === 0 && ref.getDate() < dob.getDate())) age--;
+
+  const etapaLower = String(etapa).toLowerCase();
+
+  if (etapaLower.includes('adulto')) {
+    if (age < 18) {
+      return { valid: false, blocking: true, message: `Catequese de Adultos exige 18 anos ou mais (idade calculada: ${age} anos). Escolha uma etapa infantojuvenil.` };
+    }
+    return { valid: true, blocking: false, message: '' };
+  }
+
+  if (etapaLower.includes('etapa 3') || etapaLower.includes('crisma jovem')) {
+    if (age < 13) {
+      return { valid: false, blocking: true, message: `Etapa 3 (Jovens) exige 14 anos (ou 13 anos completando 14 em até 6 meses). Idade atual: ${age} anos.` };
+    }
+    if (age === 13) {
+      const turns14 = new Date(dob.getFullYear() + 14, dob.getMonth(), dob.getDate());
+      const limit6m = new Date(ref.getFullYear(), ref.getMonth() + 6, ref.getDate());
+      if (turns14 > limit6m) {
+        return {
+          valid: false,
+          blocking: true,
+          message: 'Regra RICA dos 13 anos: o catequizando só completa 14 anos após 6 meses da inscrição. Deve aguardar o próximo semestre para ingressar na Etapa 3.'
+        };
+      }
+      return { valid: true, blocking: false, message: '✅ Regra RICA dos 13 anos atendida (completa 14 anos dentro de 6 meses).' };
+    }
+    return { valid: true, blocking: false, message: '' };
+  }
+
+  if (etapaLower.includes('etapa 1') && etapaLower.includes('ano a')) {
+    if (age < 6) return { valid: false, blocking: true, message: `Etapa 1 • Ano A é destinada a crianças a partir de 7 anos (idade atual: ${age} anos).` };
+    if (age > 9) return { valid: true, blocking: false, message: `ℹ️ Atenção: Etapa 1 • Ano A costuma acolher crianças de 7–8 anos (idade informada: ${age} anos).` };
+  }
+
+  return { valid: true, blocking: false, message: '' };
+}
+
+function refreshAgeValidationHint() {
+  const box = document.getElementById('age-validation-box');
+  if (!box) return;
+  const etapa = (document.getElementById('f-etapa') || {}).value || '';
+  const nasc = (document.getElementById('f-nascimento') || {}).value || '';
+  const res = validateAgeForEtapa(etapa, nasc);
+  if (!res.message) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden', 'bg-rose-50', 'border-rose-300', 'text-rose-800', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'bg-amber-50', 'border-amber-200', 'text-amber-800');
+  if (res.blocking) {
+    box.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-800');
+  } else if (res.message.startsWith('✅')) {
+    box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+  } else {
+    box.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
+  }
+  box.textContent = res.message;
+}
+
 // ============================================================================
 // CPF & REGRAS CONDICIONAIS DE DOCUMENTOS
 // ============================================================================
@@ -353,7 +484,7 @@ function getApplicableDocKeys(etapa, batizado, eucaristia, estadoCivil) {
   if (String(batizado || '').toLowerCase().includes('católica')) {
     keys.push('batismo');
   }
-  if ((etapaLower.includes('crisma') || etapaLower.includes('adulto')) && String(eucaristia || '') === 'Sim') {
+  if ((etapaLower.includes('crisma') || etapaLower.includes('etapa 3') || etapaLower.includes('adulto')) && String(eucaristia || '') === 'Sim') {
     keys.push('eucaristia');
   }
   if (etapaLower.includes('adulto') && String(estadoCivil || '').toLowerCase().includes('igreja católica')) {
@@ -437,15 +568,21 @@ async function handleSubmitNovaInscricao(e) {
       return;
     }
 
+    const ageCheck = validateAgeForEtapa(etapa, nascimento);
+    if (ageCheck.blocking) {
+      showPortalAlert('error', '⚠️ ' + escapeHtml(ageCheck.message));
+      return;
+    }
+
     btn.disabled = true;
     btn.innerHTML = '⏳ Verificando duplicidade e enviando documentos...';
 
     const semestre = portalConfig.semestreAtivo || '2027-1';
     const dedupeKey = buildDedupeKey(semCpf, cpfCat, cpfResp, nome, nascimento, semestre);
 
-    // 1. Validação de duplicidade no Firestore
+    // 1. Validação de duplicidade no Firestore (ignora travas liberadas por cancelamento)
     const dedupeSnap = await publicDb.collection('inscricoes_dedupe').doc(dedupeKey).get();
-    if (dedupeSnap.exists) {
+    if (dedupeSnap.exists && (dedupeSnap.data() || {}).exists !== false) {
       const existing = dedupeSnap.data() || {};
       btn.disabled = false;
       btn.innerHTML = origHtml;
@@ -461,11 +598,8 @@ async function handleSubmitNovaInscricao(e) {
       return;
     }
 
-    // 2. Recarrega contagem mais recente e calcula alocação equilibrada
-    const countSnap = await publicDb.collection('inscricoes_vagas').get();
-    turmaCountsMap = {};
-    countSnap.forEach(doc => { turmaCountsMap[doc.id] = Number((doc.data() || {}).ocupadas || 0); });
-    const alloc = computeBalancedAllocation(etapa, horario);
+    // 2. Reserva atômica de vaga em transação (evita overbooking na última vaga)
+    const alloc = await reserveBalancedSlotTransaction(etapa, horario);
 
     // 3. Processa uploads de documentos via Google Apps Script (se anexados)
     const batizado = document.getElementById('f-batizado').value;
@@ -519,8 +653,11 @@ async function handleSubmitNovaInscricao(e) {
       }
     }
 
-    // 4. Monta o dossiê completo da inscrição
-    const inscricaoId = `insc_${semestre.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    // 4. Monta o dossiê completo da inscrição com ID criptograficamente imprevisível
+    const randSuffix = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+      : (Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10));
+    const inscricaoId = `insc_${semestre.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}_${randSuffix}`;
     const nowIso = new Date().toISOString();
 
     const record = {
@@ -562,9 +699,14 @@ async function handleSubmitNovaInscricao(e) {
       updatedAt: nowIso
     };
 
-    // 5. Persiste no Firestore (inscrição + trava de duplicidade + contagem de vagas)
+    // 5. Persiste no Firestore (inscrição + índice familiar por hash de e-mail + trava de duplicidade)
     btn.innerHTML = '⏳ Finalizando alocação na sala...';
     await publicDb.collection('inscricoes_publicas').doc(inscricaoId).set(record);
+    const emailHash = await computeEmailHash(email);
+    await publicDb.collection('inscricoes_familias').doc(emailHash).set({
+      inscricaoIds: firebase.firestore.FieldValue.arrayUnion(inscricaoId),
+      updatedAt: nowIso
+    }, { merge: true });
     await publicDb.collection('inscricoes_dedupe').doc(dedupeKey).set({
       exists: true,
       inscricaoId,
@@ -574,16 +716,8 @@ async function handleSubmitNovaInscricao(e) {
     });
 
     if (!alloc.listaEspera && alloc.turmaKey) {
-      // Atualiza contador público de vagas
-      await publicDb.collection('inscricoes_vagas').doc(alloc.turmaKey).set({
-        etapa,
-        turma: alloc.turma,
-        ocupadas: firebase.firestore.FieldValue.increment(1),
-        updatedAt: nowIso
-      }, { merge: true });
-
-      // Tenta merge construtivo imediato caso haja sessão autenticada; caso contrário
-      // o painel interno sincroniza automaticamente para turma_alunos (proteção LGPD)
+      // Vaga já reservada atomicamente em reserveBalancedSlotTransaction;
+      // tenta merge construtivo imediato caso haja sessão autenticada
       try {
         await constructiveMergeIntoTurmaAlunos(alloc.turmaKey, record);
       } catch (mergeErr) {
@@ -785,13 +919,37 @@ async function handleVerifyFamilyOtp() {
   }
 }
 
-async function loadFamilyRecords() {
-  const snap = await publicDb.collection('inscricoes_publicas')
-    .where('email', '==', familySession.email)
-    .get();
+async function computeEmailHash(email) {
+  const clean = String(email || '').toLowerCase().trim();
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback determinístico em ambientes sem WebCrypto
+  let h = 2166136261;
+  for (let i = 0; i < clean.length; i++) {
+    h ^= clean.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return 'h_' + (h >>> 0).toString(16);
+}
 
+async function loadFamilyRecords() {
   familySession.records = [];
-  snap.forEach(doc => familySession.records.push(Object.assign({ id: doc.id }, doc.data())));
+  const emailHash = await computeEmailHash(familySession.email);
+  const idxSnap = await publicDb.collection('inscricoes_familias').doc(emailHash).get();
+  if (idxSnap.exists) {
+    const ids = Array.isArray((idxSnap.data() || {}).inscricaoIds) ? idxSnap.data().inscricaoIds : [];
+    for (const id of ids) {
+      const docSnap = await publicDb.collection('inscricoes_publicas').doc(id).get();
+      if (docSnap.exists) {
+        const d = docSnap.data() || {};
+        if (String(d.email || '').toLowerCase().trim() === familySession.email) {
+          familySession.records.push(Object.assign({ id: docSnap.id }, d));
+        }
+      }
+    }
+  }
   familySession.records.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
   document.getElementById('family-auth-card').classList.add('hidden');
@@ -809,14 +967,19 @@ async function loadFamilyRecords() {
   }
 
   listEl.innerHTML = familySession.records.map(rec => {
+    const isCancelada = rec.statusGeral === 'cancelada';
     const docs = rec.documentos || {};
     const keys = Object.keys(docs);
     const pendCount = keys.filter(k => docs[k].status === 'pendente' || docs[k].status === 'reenvio_solicitado').length;
-    const badgeClass = pendCount > 0 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300';
-    const badgeText = pendCount > 0 ? `⚠️ ${pendCount} pendência(s)` : '✅ Documentação enviada';
+    const badgeClass = isCancelada
+      ? 'bg-rose-100 text-rose-800 border-rose-300'
+      : (pendCount > 0 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300');
+    const badgeText = isCancelada
+      ? '🚫 Cancelada'
+      : (pendCount > 0 ? `⚠️ ${pendCount} pendência(s)` : '✅ Documentação enviada');
 
     return `
-      <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${isCancelada ? 'opacity-70' : ''}">
         <div class="space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-base font-bold text-slate-900">${escapeHtml(rec.nome)}</h3>
@@ -827,9 +990,10 @@ async function loadFamilyRecords() {
           </p>
           <p class="text-[11px] text-slate-500">${escapeHtml(rec.horario || '')}</p>
         </div>
-        <button type="button" onclick="openFamilyEditor('${escapeHtml(rec.id)}')" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer shrink-0">
-          ✏️ Atualizar Dados / Documentos
-        </button>
+        ${isCancelada
+          ? `<span class="text-xs font-semibold text-rose-700">Inscrição cancelada</span>`
+          : `<button type="button" onclick="openFamilyEditor('${escapeHtml(rec.id)}')" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer shrink-0">✏️ Atualizar Dados / Documentos</button>`
+        }
       </div>
     `;
   }).join('');
@@ -987,6 +1151,92 @@ async function handleFamilyUploadDoc(inscricaoId, docKey) {
   }
 }
 
+async function handleCancelFamilyInscricao() {
+  hidePortalAlert();
+  const rec = familySession.records.find(r => r.id === familySession.editingId);
+  if (!rec || rec.statusGeral === 'cancelada') return;
+
+  if (!confirm(`Tem certeza que deseja cancelar a inscrição de ${rec.nome} (${rec.etapa} • ${rec.turma})? A vaga será liberada e os documentos anexados serão removidos.`)) {
+    return;
+  }
+  const motivo = (prompt('Motivo do cancelamento (opcional):', 'Desistência / mudança de horário') || 'Solicitado pela família').trim();
+
+  const btn = document.getElementById('btn-cancel-family-inscricao');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Cancelando...'; }
+
+  try {
+    const fileIds = Object.values(rec.documentos || {}).map(d => d && d.fileId).filter(Boolean);
+    if (portalConfig.appsScriptUrl && (fileIds.length > 0 || familySession.email)) {
+      await callAppsScript({
+        action: 'public_cancel_documents',
+        email: familySession.email,
+        sessionToken: familySession.sessionToken,
+        nomeCatequizando: rec.nome,
+        motivo,
+        fileIds
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const clearedDocs = {};
+    Object.keys(rec.documentos || {}).forEach(k => {
+      clearedDocs[k] = Object.assign({}, rec.documentos[k], { fileId: '', status: 'cancelado' });
+    });
+
+    await publicDb.collection('inscricoes_publicas').doc(rec.id).update({
+      statusGeral: 'cancelada',
+      canceladaEm: nowIso,
+      canceladaPor: 'familia:' + familySession.email,
+      motivoCancelamento: motivo,
+      pendenciasCount: 0,
+      pendentesKeys: [],
+      documentos: clearedDocs,
+      updatedAt: nowIso
+    });
+
+    // Libera trava de duplicidade para permitir nova inscrição futura
+    if (rec.dedupeKey) {
+      await publicDb.collection('inscricoes_dedupe').doc(rec.dedupeKey).set({
+        exists: false,
+        cancelledAt: nowIso,
+        inscricaoId: rec.id
+      }, { merge: true });
+    }
+
+    // Libera vaga na turma (clamped >= 0 via transação)
+    if (!rec.listaEspera && rec.turmaKey) {
+      const vagaRef = publicDb.collection('inscricoes_vagas').doc(rec.turmaKey);
+      await publicDb.runTransaction(async tx => {
+        const vSnap = await tx.get(vagaRef);
+        const cur = vSnap.exists ? Number((vSnap.data() || {}).ocupadas || 0) : 0;
+        tx.set(vagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
+      });
+    }
+
+    // Emite alerta para a equipe pastoral
+    await publicDb.collection('doc_notifications').add({
+      tipo: 'inscricao_cancelada',
+      inscricaoId: rec.id,
+      semestre: rec.semestre || '',
+      etapa: rec.etapa || '',
+      turma: rec.turma || '',
+      turmaKey: rec.turmaKey || '',
+      catequizandoNome: rec.nome,
+      mensagem: `Inscrição de ${rec.nome} (${rec.etapa} • ${rec.turma}) cancelada pela família. Motivo: ${motivo}`,
+      lidaPor: [],
+      createdAt: nowIso
+    });
+
+    rec.statusGeral = 'cancelada';
+    closeFamilyEditor();
+    showPortalAlert('success', '✅ Inscrição cancelada com sucesso. A vaga foi liberada e você poderá realizar uma nova inscrição quando desejar.');
+  } catch (err) {
+    showPortalAlert('error', '❌ Erro ao cancelar inscrição: ' + escapeHtml(err.message));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🚫 Cancelar Inscrição'; }
+  }
+}
+
 function closeFamilyEditor() {
   document.getElementById('family-editor-panel').classList.add('hidden');
   document.getElementById('family-records-panel').classList.remove('hidden');
@@ -1052,8 +1302,42 @@ function readFileAsBase64(file) {
   });
 }
 
+// Compressão automática no navegador para fotos JPG/PNG maiores que 3 MB (reduz tempo de upload no 4G)
+async function compressImageIfNeeded(file) {
+  const mimeLower = String(file.type || '').toLowerCase();
+  const isCompressibleImg = (mimeLower === 'image/jpeg' || mimeLower === 'image/jpg' || mimeLower === 'image/png');
+  const thresholdBytes = 3 * 1024 * 1024;
+  if (!isCompressibleImg || file.size <= thresholdBytes || typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
+    return file;
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxDim = 2000;
+    let w = bitmap.width;
+    let h = bitmap.height;
+    if (w > maxDim || h > maxDim) {
+      const ratio = Math.min(maxDim / w, maxDim / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    const compressedBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (compressedBlob && compressedBlob.size < file.size) {
+      return new File([compressedBlob], file.name.replace(/\.png$/i, '.jpg'), { type: 'image/jpeg' });
+    }
+  } catch (e) {
+    console.warn('Compressão opcional ignorada, usando arquivo original:', e);
+  }
+  return file;
+}
+
 async function uploadFileToAppsScript(opts) {
-  const base64 = await readFileAsBase64(opts.file);
+  const preparedFile = await compressImageIfNeeded(opts.file);
+  const base64 = await readFileAsBase64(preparedFile);
   const res = await callAppsScript({
     action: 'public_upload_document',
     mode: opts.mode || 'create',
@@ -1064,8 +1348,8 @@ async function uploadFileToAppsScript(opts) {
     tipoDoc: opts.tipoDoc,
     nomeCatequizando: opts.nomeCatequizando,
     previousFileId: opts.previousFileId || '',
-    originalFileName: opts.file.name,
-    mimeType: opts.file.type || 'application/octet-stream',
+    originalFileName: preparedFile.name,
+    mimeType: preparedFile.type || 'application/octet-stream',
     base64
   });
   if (!res.ok) {
