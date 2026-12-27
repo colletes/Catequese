@@ -946,12 +946,12 @@ function refreshConditionalDocFields() {
   grid.innerHTML = applicable.map(key => {
     const def = DOC_TYPES_DEF.find(d => d.key === key);
     const reqBadge = def.requiredOnSubmit
-      ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">Obrigatório</span>'
+      ? ''
       : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Comprovante</span>';
     return `
       <div class="border ${def.requiredOnSubmit ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200 bg-slate-50/70'} rounded-2xl p-4 space-y-2">
         <div class="flex items-start justify-between gap-2">
-          <label for="file-doc-${key}" class="block text-xs font-bold text-slate-900">${escapeHtml(def.label)}${def.requiredOnSubmit ? ' *' : ''}</label>
+          <label for="file-doc-${key}" class="block text-xs font-bold ${def.requiredOnSubmit ? 'text-rose-900' : 'text-slate-900'}">${escapeHtml(def.label)}${def.requiredOnSubmit ? ' <span class="text-rose-600">*</span>' : ''}</label>
           ${reqBadge}
         </div>
         <p class="text-[11px] text-slate-600">${escapeHtml(def.help)}</p>
