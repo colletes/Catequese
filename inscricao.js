@@ -154,8 +154,34 @@ function getDefaultEtapasFallback() {
 // NAVEGAÇÃO ENTRE MODOS & ALERTAS
 // ============================================================================
 
+let boasVindasAceito = false;
+
+function toggleBoasVindasProceed() {
+  const cb = document.getElementById('f-boas-vindas-acordo');
+  const btn = document.getElementById('btn-prosseguir-inscricao');
+  if (btn) btn.disabled = !(cb && cb.checked);
+}
+
+function prosseguirParaFormularioInscricao() {
+  const cb = document.getElementById('f-boas-vindas-acordo');
+  if (!cb || !cb.checked) {
+    showPortalAlert('warning', 'Marque a opção "De acordo" para prosseguir para o formulário de inscrição.');
+    return;
+  }
+  hidePortalAlert();
+  boasVindasAceito = true;
+  const secBoas = document.getElementById('section-boas-vindas-inscricao');
+  const formNova = document.getElementById('form-nova-inscricao');
+  if (secBoas) secBoas.classList.add('hidden');
+  if (formNova) formNova.classList.remove('hidden');
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
 function switchPortalMode(mode) {
   hidePortalAlert();
+  const secBoas = document.getElementById('section-boas-vindas-inscricao');
   const formNova = document.getElementById('form-nova-inscricao');
   const secSucesso = document.getElementById('section-sucesso-inscricao');
   const secAtualizar = document.getElementById('section-atualizar-inscricao');
@@ -169,11 +195,18 @@ function switchPortalMode(mode) {
       showPortalAlert('warning', 'O período de novas inscrições está fechado. Você ainda pode atualizar uma inscrição existente.');
       return;
     }
-    formNova.classList.remove('hidden');
+    if (boasVindasAceito) {
+      if (secBoas) secBoas.classList.add('hidden');
+      formNova.classList.remove('hidden');
+    } else {
+      if (secBoas) secBoas.classList.remove('hidden');
+      formNova.classList.add('hidden');
+    }
     secAtualizar.classList.add('hidden');
     btnNova.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-xs cursor-pointer';
     btnAtualizar.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
   } else {
+    if (secBoas) secBoas.classList.add('hidden');
     formNova.classList.add('hidden');
     secAtualizar.classList.remove('hidden');
     btnAtualizar.className = 'px-4 py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-xs cursor-pointer';

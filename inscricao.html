@@ -68,7 +68,100 @@
     <div id="portal-alert-box" class="hidden rounded-2xl p-4 text-sm font-medium border"></div>
 
     <!-- ================================================================== -->
-    <!-- MODO 1: FORMULÁRIO DE NOVA INSCRIÇÃO                               -->
+    <!-- MODO 1A: PÁGINA DE BOAS-VINDAS & ORIENTAÇÕES (PRÉ-INSCRIÇÃO)       -->
+    <!-- ================================================================== -->
+    <section id="section-boas-vindas-inscricao" class="hidden bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
+      <div class="space-y-3 border-b border-slate-100 pb-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+          ✨ Boas-vindas à Catequese
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold font-heading text-slate-900 leading-snug">
+          Inscrições Abertas — Santuário do Imaculado Coração de Maria
+        </h2>
+        <p class="text-sm text-slate-700 leading-relaxed">
+          Olá! Com alegria, o <strong>Santuário do Imaculado Coração de Maria</strong> abre as inscrições para a Catequese (<strong>Crianças, Jovens e Adultos</strong>).
+          Este é um tempo precioso de iniciação na fé, para conhecer Jesus Cristo, amar a Igreja e crescer nos valores cristãos.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Etapas e pré-requisitos -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span>📋</span> Etapas e pré-requisitos
+          </h3>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Catequese Infantil — Etapa 1 (Eucaristia 1, 2 e 3):</strong> a partir de 7 anos completos, já alfabetizados.</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Perseverança — Etapa 2:</strong> até 13 anos, para quem já fez a Primeira Eucaristia.</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Crisma Jovem — Etapa 3:</strong> a partir de 13 anos (desde que complete 14 anos até junho de 2027).</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Catequese de Adultos:</strong> a partir de 18 anos (para quem ainda não recebeu Batismo, Eucaristia e/ou Crisma).</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Dias, horários e datas -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span>🗓️</span> Dias, horários e datas
+          </h3>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Catequese Infantil:</strong> domingos, às 9h — Início em 21/02 <em class="text-slate-500">(Previsão da 1ª Comunhão: 07/04/2029, a confirmar)</em>.</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Perseverança:</strong> [Inserir dia, horário e data de início]</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Crisma Jovem:</strong> segundas-feiras, das 20h às 21h30 — Início em [inserir data].</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-[#b88d36] font-bold mt-0.5">•</span>
+              <span><strong>Catequese de Adultos:</strong> sábados (10h30 às 12h) ou segundas-feiras (20h às 22h) — Início em [inserir data].</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed">
+        <p>
+          Por favor, preencha o formulário a seguir com atenção para que possamos organizar as turmas e acompanhar cada catequizando da melhor forma.
+        </p>
+        <p class="font-semibold text-slate-900">
+          Desejamos uma caminhada cheia de luz e alegria. Seja muito bem-vindo(a) à nossa comunidade! 🙏✨
+        </p>
+        <p class="text-xs text-slate-700 pt-1">
+          📞 <strong>Dúvidas?</strong> Fale com a secretaria do Santuário pelo WhatsApp:
+          <a href="https://wa.me/5561999826973" target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-700 hover:underline">(61) 99982-6973</a>
+        </p>
+      </div>
+
+      <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <label class="flex items-center gap-3 cursor-pointer select-none">
+          <input type="checkbox" id="f-boas-vindas-acordo" onchange="toggleBoasVindasProceed()" class="w-5 h-5 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
+          <span class="text-sm font-bold text-slate-900">De acordo</span>
+        </label>
+        <button type="button" id="btn-prosseguir-inscricao" disabled onclick="prosseguirParaFormularioInscricao()" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
+          Prosseguir para a Inscrição →
+        </button>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- MODO 1B: FORMULÁRIO DE NOVA INSCRIÇÃO                              -->
     <!-- ================================================================== -->
     <form id="form-nova-inscricao" class="hidden space-y-6" onsubmit="handleSubmitNovaInscricao(event)">
 
@@ -437,6 +530,6 @@
     Pastoral da Catequese — Santuário Imaculado Coração de Maria (Park Way - DF) • Dúvidas: <a href="mailto:catequeseparoquialicm@gmail.com" class="text-[#d4a94f] underline">catequeseparoquialicm@gmail.com</a>
   </footer>
 
-  <script src="inscricao.js?v=20261227-v5"></script>
+  <script src="inscricao.js?v=20261227-v6"></script>
 </body>
 </html>
