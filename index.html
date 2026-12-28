@@ -15633,7 +15633,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "persev",
-                  "name": "Etapa 2 - Ano A",
+                  "name": "Perseverança",
                   "coord": "Amanda",
                   "vice": "",
                   "criteria": "Menores de 13 anos",
@@ -15663,7 +15663,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
             },
             {
                   "id": "etapa3-jovens",
-                  "name": "Etapa 3 - Ano A (Jovens)",
+                  "name": "Crisma Jovem (Ano 1)",
                   "coord": "Tiago",
                   "vice": "Vinícius Piante",
                   "criteria": "Mínimo: 14 anos",
@@ -16244,23 +16244,23 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               }
             });
 
-            // Migração v5 (27/12/2026): Restaura nomes originais mantendo Etapa 1 - Ano A e Etapa 1 - Ano B (e Crisma Adultos unificada)
-            const MIG_2027_STAGE_NAMES_V5 = '2026-12-27T18:10:00.000Z';
-            const FINAL_STAGE_NAMES_V5 = {
+            // Migração v6 (27/12/2026): Restaura nomes originais (Perseverança e Crisma Jovem (Ano 1)) mantendo Etapa 1 - Ano A e Etapa 1 - Ano B
+            const MIG_2027_STAGE_NAMES_V6 = '2026-12-27T18:15:00.000Z';
+            const FINAL_STAGE_NAMES_V6 = {
               pre: 'Etapa 1 - Ano A',
               euc1: 'Etapa 1 - Ano B',
               euc2: 'Eucaristia II',
-              persev: 'Etapa 2 - Ano A',
-              'etapa3-jovens': 'Etapa 3 - Ano A (Jovens)',
+              persev: 'Perseverança',
+              'etapa3-jovens': 'Crisma Jovem (Ano 1)',
               cj: 'Crisma Jovem',
               ca: 'Crisma Adultos'
             };
             ['org-2027', 'org-2028'].forEach(orgKey => {
-              if (parsed[orgKey] && Array.isArray(parsed[orgKey].stages) && (!parsed[orgKey].updatedAt || parsed[orgKey].updatedAt < MIG_2027_STAGE_NAMES_V5)) {
-                parsed[orgKey].updatedAt = MIG_2027_STAGE_NAMES_V5;
+              if (parsed[orgKey] && Array.isArray(parsed[orgKey].stages) && (!parsed[orgKey].updatedAt || parsed[orgKey].updatedAt < MIG_2027_STAGE_NAMES_V6)) {
+                parsed[orgKey].updatedAt = MIG_2027_STAGE_NAMES_V6;
                 parsed[orgKey].stages.forEach(st => {
-                  if (st && st.id && FINAL_STAGE_NAMES_V5[st.id]) {
-                    st.name = FINAL_STAGE_NAMES_V5[st.id];
+                  if (st && st.id && FINAL_STAGE_NAMES_V6[st.id]) {
+                    st.name = FINAL_STAGE_NAMES_V6[st.id];
                   }
                 });
               }
@@ -16283,7 +16283,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       } catch (e) {
         console.error('Erro ao ler organogramas do localStorage:', e);
       }
-      saveOrganogramasData(SEED_ORGANOGRAMAS);
+      try {
+        localStorage.setItem(STORAGE_KEY_ORGANOGRAMAS, JSON.stringify(SEED_ORGANOGRAMAS));
+      } catch (e) {
+        console.error('Erro ao inicializar organogramas no localStorage:', e);
+      }
       return JSON.parse(JSON.stringify(SEED_ORGANOGRAMAS));
     }
 
@@ -16318,7 +16322,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       if (etapa === 'Etapa 1 - Ano B' || etapa === 'Etapa 1 • Ano B') return 'Eucaristia I';
       if (etapa === 'Etapa 1 • Ano C') return 'Eucaristia II';
       if (etapa === 'Etapa 2 • Ano A' || etapa === 'Etapa 2 - Ano A') return 'Perseverança';
-      if (etapa === 'Etapa 3 • Ano A' || etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Etapa 3 • Ano B + Mistagogia') return 'Crisma Jovem';
+      if (etapa === 'Etapa 3 • Ano A' || etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Crisma Jovem (Ano 1)' || etapa === 'Etapa 3 • Ano B + Mistagogia') return 'Crisma Jovem';
       if (etapa === 'COIC Supletiva (Adultos)' || etapa === 'Etapa 3 (Adultos)' || etapa === 'Catecumenato de Adultos' || etapa === 'Catequese de Adultos') return 'Crisma Adultos';
       return etapa;
     }
@@ -16337,10 +16341,10 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           return 'Eucaristia II';
         }
         if (etapa === 'Perseverança' || etapa === 'Etapa 2 - Ano A' || etapa === 'Etapa 2 • Ano A') {
-          return 'Etapa 2 - Ano A';
+          return 'Perseverança';
         }
-        if (etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Etapa 3 • Ano A') {
-          return 'Etapa 3 - Ano A (Jovens)';
+        if (etapa === 'Etapa 3 - Ano A (Jovens)' || etapa === 'Etapa 3 • Ano A' || etapa === 'Crisma Jovem (Ano 1)') {
+          return 'Crisma Jovem (Ano 1)';
         }
         if (etapa === 'Crisma Jovem' || etapa === 'Etapa 3 • Ano B + Mistagogia') {
           return 'Crisma Jovem';
@@ -16365,7 +16369,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         opt.textContent = 'Eucaristia II';
       });
       document.querySelectorAll('option[value="Perseverança"]').forEach(opt => {
-        opt.textContent = is2027Plus ? 'Etapa 2 - Ano A' : 'Perseverança';
+        opt.textContent = 'Perseverança';
       });
       document.querySelectorAll('option[value="Crisma Jovem"]').forEach(opt => {
         opt.textContent = 'Crisma Jovem';
@@ -16377,11 +16381,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       document.querySelectorAll('select').forEach(sel => {
         const optCj = sel.querySelector('option[value="Crisma Jovem"]');
         if (optCj) {
-          let optE3J = sel.querySelector('option[value="Etapa 3 - Ano A (Jovens)"]');
+          let optE3J = sel.querySelector('option[value="Crisma Jovem (Ano 1)"]');
           if (is2027Plus && !optE3J) {
             optE3J = document.createElement('option');
-            optE3J.value = 'Etapa 3 - Ano A (Jovens)';
-            optE3J.textContent = 'Etapa 3 - Ano A (Jovens)';
+            optE3J.value = 'Crisma Jovem (Ano 1)';
+            optE3J.textContent = 'Crisma Jovem (Ano 1)';
             optE3J.dataset.dynamicStage2027 = '1';
             sel.insertBefore(optE3J, optCj);
           } else if (!is2027Plus && optE3J && optE3J.dataset.dynamicStage2027 === '1') {
@@ -17324,6 +17328,12 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
     function syncOrganogramaToFirestore(orgId, orgData, avisarFalha) {
       if (!window.firebaseDb || typeof window.firebaseDb.collection !== 'function') return;
       if (!orgData) return;
+      const hasAuthSession = !!(
+        (window.appAuthState && window.appAuthState.user) ||
+        (typeof firebaseAuth !== 'undefined' && firebaseAuth && firebaseAuth.currentUser) ||
+        (window.firebase && typeof window.firebase.auth === 'function' && window.firebase.auth().currentUser)
+      );
+      if (!hasAuthSession) return;
       window.firebaseDb.collection('organograma').doc(orgId).set({
         ...orgData,
         updatedAt: new Date().toISOString()
@@ -17411,6 +17421,22 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       }, err => console.warn('Realtime organograma listener error:', err));
     }
 
+    function populateTurmaFormEtapaOptions(org, selectedStageName) {
+      const etapaSel = document.getElementById('turma-form-etapa');
+      if (!etapaSel) return;
+      const stages = (org && Array.isArray(org.stages)) ? org.stages : [];
+      if (stages.length > 0) {
+        etapaSel.innerHTML = stages.map(st => {
+          const safeName = String(st.name || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          return `<option value="${safeName}">${safeName}</option>`;
+        }).join('');
+      }
+      const target = selectedStageName || (stages[0] ? stages[0].name : 'Pré Eucaristia');
+      const matched = stages.find(st => st.name === target)
+        || stages.find(st => canonicalizeEtapaKey(st.name) === canonicalizeEtapaKey(target));
+      etapaSel.value = matched ? matched.name : target;
+    }
+
     function openAddTurmaModal(stageName) {
       const role = window.appAuthState ? window.appAuthState.role : null;
       const ROLES = (window.ICM_CONFIG && window.ICM_CONFIG.ROLES) || {};
@@ -17424,10 +17450,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       document.getElementById('turma-modal-subtitle').textContent = `Organograma ${org.name}`;
       document.getElementById('turma-form-id').value = '';
       
-      const etapaSel = document.getElementById('turma-form-etapa');
-      if (etapaSel) {
-        etapaSel.value = stageName || 'Pré Eucaristia';
-      }
+      populateTurmaFormEtapaOptions(org, stageName);
 
       document.getElementById('turma-form-turma').value = '';
       setTurmaDayTimeFields('Sábado: 08:30 às 10:00');
@@ -17467,7 +17490,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       document.getElementById('turma-modal-title').textContent = `Editar ${foundTurma.turma}`;
       document.getElementById('turma-modal-subtitle').textContent = `${foundStage.name} • Organograma ${org.name}`;
       document.getElementById('turma-form-id').value = foundTurma.id;
-      document.getElementById('turma-form-etapa').value = foundStage.name;
+      populateTurmaFormEtapaOptions(org, foundStage.name);
       document.getElementById('turma-form-turma').value = foundTurma.turma;
       setTurmaDayTimeFields(foundTurma.dayTime);
       document.getElementById('turma-form-semcatequista').checked = !!foundTurma.semCatequista;
@@ -17768,11 +17791,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       const org = data[activeId];
       if (!org) return;
 
-      const stage = (org.stages || []).find(st => st.name === etapaName);
+      const stage = (org.stages || []).find(st => st.name === etapaName)
+        || (org.stages || []).find(st => canonicalizeEtapaKey(st.name) === canonicalizeEtapaKey(etapaName));
       if (!stage) {
         alert('Etapa não encontrada.');
         return;
       }
+      const resolvedEtapaName = stage.name;
 
       // Detecção de Concorrência e Conflito (KAN-01)
       if (turmaId && window.firebaseDb && window._editingTurmaSnapshot && window._editingTurmaSnapshot.updatedAt) {
@@ -17827,16 +17852,16 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         (org.stages || []).forEach(st => (st.turmas || []).forEach(t => {
           if (t.id === turmaId) { anterior = t; etapaAnterior = st.name; }
         }));
-        if (anterior && (anterior.turma !== turmaName || etapaAnterior !== etapaName)) {
+        if (anterior && (anterior.turma !== turmaName || etapaAnterior !== resolvedEtapaName)) {
           chaveAntiga = getTurmaKey(etapaAnterior, anterior.turma);
           const outra = (stage.turmas || []).find(t => t.id !== turmaId && (t.turma || '').trim() === turmaName);
           if (outra) {
-            if (etapaAnterior !== etapaName) {
-              alert('⚠️ Já existe "' + turmaName + '" em ' + etapaName + '. Escolha outro nome para mover esta turma de etapa.');
+            if (etapaAnterior !== resolvedEtapaName) {
+              alert('⚠️ Já existe "' + turmaName + '" em ' + resolvedEtapaName + '. Escolha outro nome para mover esta turma de etapa.');
               return;
             }
             const confirmaTroca = confirm(
-              'Já existe "' + turmaName + '" em ' + etapaName + '.\n\n' +
+              'Já existe "' + turmaName + '" em ' + resolvedEtapaName + '.\n\n' +
               'Clique em [OK] para TROCAR os nomes: esta turma vira "' + turmaName + '" e a outra vira "' + anterior.turma + '", ' +
               'e os alunos e as chamadas de cada uma acompanham a sua sala.\n\n[Cancelar] não salva nada.'
             );
@@ -17898,12 +17923,12 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
       // Sincroniza fichas dos catequistas com os nomes vinculados a esta turma
       if (typeof syncOrganogramaTurmaToCatequistas === 'function') {
-        syncOrganogramaTurmaToCatequistas(etapaName, turmaName, catechists, auxiliares);
+        syncOrganogramaTurmaToCatequistas(resolvedEtapaName, turmaName, catechists, auxiliares);
       }
 
       // Move alunos e chamadas junto com a turma renomeada
       if (chaveAntiga) {
-        const chaveNova = getTurmaKey(etapaName, turmaName);
+        const chaveNova = getTurmaKey(resolvedEtapaName, turmaName);
         const semSeedNaAntiga = !(typeof SEED_ALUNOS_DATABASE !== 'undefined' && SEED_ALUNOS_DATABASE[chaveAntiga]);
         // Sem troca, a chave antiga fica vazia e o seed a repovoaria: nesses casos só a troca é segura
         if (trocaComOutraTurma || semSeedNaAntiga) {
