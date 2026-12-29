@@ -139,12 +139,22 @@
         </div>
       </div>
 
+      <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed">
+        <p class="font-bold text-emerald-950">💳 Contribuição da Catequese — Taxa de R$ 150,00 (via PIX)</p>
+        <p class="text-xs sm:text-sm text-slate-700">
+          O pagamento deve ser realizado via PIX para a chave <strong class="font-mono text-slate-900">catequesesantuarioicm@gmail.com</strong> (<strong>Banco Safra</strong> • Ag. 0289 • CC 00503267-4 • <em>Mitra Arquidiocesana de Brasília</em>). O <strong>nome completo do catequizando DEVE constar na mensagem/descrição do PIX</strong>.
+        </p>
+        <p class="text-xs text-slate-700">
+          📌 Com carinho, lembramos que <strong>a efetivação da matrícula depende do envio e da conferência do comprovante de pagamento</strong> (você poderá anexá-lo ao final deste formulário ou enviá-lo depois em <em>"Já fiz inscrição — Atualizar Dados / Documentos"</em>). Em caso de dificuldade financeira, procure a Secretaria Paroquial — ninguém deixará de participar da catequese por esse motivo.
+        </p>
+      </div>
+
       <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-1.5 text-xs sm:text-sm text-slate-800 leading-relaxed">
         <p class="font-medium">👇 Preencha o formulário abaixo com atenção.</p>
         <p class="font-semibold text-slate-900">Seja muito bem-vindo(a) à nossa comunidade! 🙏✨</p>
         <p class="text-xs text-slate-700 pt-1">
-          📞 <strong>Dúvidas (WhatsApp da Secretaria):</strong>
-          <a href="https://wa.me/5561999826973" target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-700 hover:underline">(61) 99982-6973</a>
+          ✉️ <strong>Dúvidas:</strong>
+          <a href="mailto:catequeseparoquialicm@gmail.com" class="font-bold text-emerald-700 hover:underline">catequeseparoquialicm@gmail.com</a>
         </p>
       </div>
 
@@ -589,7 +599,59 @@
 
           <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 space-y-1">
             <p>💡 <strong>Formatos aceitos:</strong> <strong>PDF, JPG ou PNG</strong> (até 10 MB; arquivos WEBP não são aceitos). Certifique-se de que esteja legível (frente e verso quando aplicável).</p>
-            <p>💳 <strong>Comprovante do PIX:</strong> deve conter na mensagem/descrição o <strong>nome completo do catequizando</strong>.</p>
+          </div>
+
+          <!-- CARD DE DADOS DO PIX + QR CODE -->
+          <div class="bg-emerald-50/60 border-2 border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col md:flex-row gap-5 items-center md:items-start">
+              <div class="flex-1 space-y-3 w-full">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="text-sm font-extrabold text-emerald-950">💳 Dados para Pagamento via PIX</h3>
+                  <span class="px-3 py-1 rounded-full bg-emerald-700 text-white text-xs font-extrabold">Taxa: R$ 150,00</span>
+                </div>
+
+                <div class="bg-white border border-emerald-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Chave PIX (E-mail)</div>
+                    <div class="text-xs sm:text-sm font-mono font-extrabold text-slate-900 break-all">catequesesantuarioicm@gmail.com</div>
+                  </div>
+                  <button type="button" onclick="copyPixKey(this)" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                    📋 Copiar chave PIX
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div class="bg-white/80 border border-emerald-100 rounded-xl px-3 py-2">
+                    <span class="block text-[10px] font-bold uppercase text-slate-500">Instituição</span>
+                    <span class="font-bold text-slate-900">Banco Safra</span>
+                  </div>
+                  <div class="bg-white/80 border border-emerald-100 rounded-xl px-3 py-2">
+                    <span class="block text-[10px] font-bold uppercase text-slate-500">Agência / Conta Corrente</span>
+                    <span class="font-bold text-slate-900">Ag. 0289 • CC 00503267-4</span>
+                  </div>
+                  <div class="sm:col-span-2 bg-white/80 border border-emerald-100 rounded-xl px-3 py-2">
+                    <span class="block text-[10px] font-bold uppercase text-slate-500">Favorecido (confira no app do banco)</span>
+                    <span class="font-bold text-slate-900">Mitra Arquidiocesana de Brasília (Santuário ICM)</span>
+                  </div>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 space-y-1">
+                  <p class="font-bold">⚠️ Obrigatório na mensagem do PIX:</p>
+                  <p>O <strong>nome completo do catequizando DEVE constar na mensagem/descrição do PIX</strong> para que a Secretaria possa identificar corretamente o pagamento.</p>
+                </div>
+
+                <div class="text-xs text-slate-700 space-y-1 leading-relaxed">
+                  <p>📌 Com carinho, reforçamos que <strong>a efetivação da matrícula depende do envio e da conferência do comprovante de pagamento</strong>. Caso ainda não tenha efetuado o PIX, você pode concluir esta inscrição agora e anexar o comprovante posteriormente em <em>"Já fiz inscrição — Atualizar Dados / Documentos"</em>.</p>
+                  <p class="text-[11px] text-slate-600">🤝 Em caso de dificuldade financeira, procure a Secretaria Paroquial — ninguém deixará de participar da catequese por esse motivo.</p>
+                </div>
+              </div>
+
+              <div class="shrink-0 flex flex-col items-center bg-white border border-emerald-200 rounded-2xl p-3.5 shadow-xs w-48">
+                <img src="pix-qrcode-catequese.png" alt="QR Code PIX Catequese Santuário ICM" class="w-36 h-36 object-contain">
+                <p class="text-[11px] font-bold text-slate-800 text-center mt-2">Pague pelo QR Code</p>
+                <p class="text-[10px] text-slate-500 text-center leading-snug mt-0.5">Informe R$ 150,00 e o nome completo do catequizando na mensagem</p>
+              </div>
+            </div>
           </div>
 
           <div id="docs-upload-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -747,6 +809,7 @@
         <div class="border-t border-slate-200 pt-5 space-y-3">
           <h4 class="text-sm font-bold text-slate-900">📄 Documentos da Inscrição</h4>
           <p class="text-xs text-slate-500">Envie documentos pendentes ou substitua documentos com reenvio solicitado.</p>
+          <div id="family-editor-pix-box" class="hidden"></div>
           <div id="family-editor-docs-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
         </div>
       </div>
@@ -759,6 +822,6 @@
     Pastoral da Catequese — Santuário Imaculado Coração de Maria (Park Way - DF) • Dúvidas: <a href="mailto:catequeseparoquialicm@gmail.com" class="text-[#d4a94f] underline">catequeseparoquialicm@gmail.com</a>
   </footer>
 
-  <script src="inscricao.js?v=20261227-v11"></script>
+  <script src="inscricao.js?v=20261229-v12"></script>
 </body>
 </html>

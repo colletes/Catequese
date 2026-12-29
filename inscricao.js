@@ -18,6 +18,16 @@ if (!firebase.apps.length) {
 }
 const publicDb = firebase.firestore();
 
+const PIX_PAYMENT_INFO = {
+  chave: 'catequesesantuarioicm@gmail.com',
+  banco: 'Banco Safra',
+  agencia: '0289',
+  conta: '00503267-4',
+  favorecido: 'Mitra Arquidiocesana de Brasília (Santuário ICM)',
+  valor: 'R$ 150,00',
+  qrCodeSrc: 'pix-qrcode-catequese.png'
+};
+
 const DOC_TYPES_DEF = [
   { key: 'identificacao', label: 'Documento de Identificação', requiredBase: true, requiredOnSubmit: true, help: 'RG ou CNH. Caso não tenha nenhum dos dois, Certidão de Nascimento (frente e verso legíveis).' },
   { key: 'residencia', label: 'Comprovante de Residência', requiredBase: true, requiredOnSubmit: true, help: 'Conta de água, luz, telefone ou similar recente.' },
@@ -25,8 +35,84 @@ const DOC_TYPES_DEF = [
   { key: 'eucaristia', label: 'Certidão de Primeira Comunhão', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante da Primeira Eucaristia.' },
   { key: 'crisma', label: 'Certidão de Crisma', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante do Sacramento da Crisma.' },
   { key: 'casamento', label: 'Certidão de Matrimônio na Igreja Católica', requiredBase: false, requiredOnSubmit: false, help: 'Para catequizandos casados na Igreja Católica Apostólica Romana.' },
-  { key: 'pagamento', label: 'Comprovante de Pagamento (PIX)', requiredBase: true, requiredOnSubmit: false, help: '⚠️ O comprovante do PIX deve conter na mensagem/descrição o nome completo do catequizando.' }
+  { key: 'pagamento', label: 'Comprovante de Pagamento (PIX — R$ 150,00)', requiredBase: true, requiredOnSubmit: false, help: '⚠️ O nome completo do catequizando DEVE constar na mensagem do PIX. A efetivação da matrícula depende do envio deste comprovante.' }
 ];
+
+function copyPixKey(btnEl) {
+  const key = PIX_PAYMENT_INFO.chave;
+  const markCopied = () => {
+    if (!btnEl) return;
+    const orig = btnEl.dataset.origText || btnEl.innerHTML;
+    btnEl.dataset.origText = orig;
+    btnEl.innerHTML = '✅ Chave copiada!';
+    btnEl.classList.add('bg-emerald-700');
+    btnEl.classList.remove('bg-slate-900');
+    setTimeout(() => {
+      btnEl.innerHTML = orig;
+      btnEl.classList.remove('bg-emerald-700');
+      btnEl.classList.add('bg-slate-900');
+    }, 2500);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(key).then(markCopied).catch(() => fallbackCopyText(key, markCopied));
+  } else {
+    fallbackCopyText(key, markCopied);
+  }
+}
+
+function fallbackCopyText(text, onDone) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (onDone) onDone();
+  } catch (e) {}
+}
+
+function buildPixCardHtml(opts = {}) {
+  const nome = opts.nomeCatequizando ? String(opts.nomeCatequizando).trim() : '';
+  return `
+    <div class="bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl p-4 space-y-3 text-left">
+      <div class="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+        <div class="flex-1 space-y-2.5 w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs sm:text-sm font-extrabold text-emerald-950">💳 Dados para Pagamento via PIX</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-700 text-white text-[11px] font-extrabold">Taxa: ${escapeHtml(PIX_PAYMENT_INFO.valor)}</span>
+          </div>
+          <div class="bg-white border border-emerald-200 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Chave PIX (E-mail)</div>
+              <div class="text-xs font-mono font-extrabold text-slate-900 break-all">${escapeHtml(PIX_PAYMENT_INFO.chave)}</div>
+            </div>
+            <button type="button" onclick="copyPixKey(this)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 text-white text-[11px] font-bold transition cursor-pointer shrink-0">
+              📋 Copiar chave PIX
+            </button>
+          </div>
+          <div class="text-[11px] text-slate-700 bg-white/80 border border-emerald-100 rounded-xl p-2.5 space-y-0.5">
+            <div><strong>Instituição:</strong> ${escapeHtml(PIX_PAYMENT_INFO.banco)} • <strong>Ag.</strong> ${escapeHtml(PIX_PAYMENT_INFO.agencia)} • <strong>CC</strong> ${escapeHtml(PIX_PAYMENT_INFO.conta)}</div>
+            <div><strong>Favorecido:</strong> ${escapeHtml(PIX_PAYMENT_INFO.favorecido)}</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-950">
+            ⚠️ <strong>Obrigatório:</strong> o <strong>nome completo do catequizando${nome ? ' (' + escapeHtml(nome) + ')' : ''} DEVE constar na mensagem/descrição do PIX</strong>.
+          </div>
+          <p class="text-[11px] text-slate-700 leading-relaxed">
+            📌 Com carinho, lembramos que <strong>a efetivação da matrícula depende do envio e da conferência do comprovante de pagamento</strong>. Em caso de dificuldade financeira, procure a Secretaria Paroquial.
+          </p>
+        </div>
+        <div class="shrink-0 flex flex-col items-center bg-white border border-emerald-200 rounded-2xl p-2.5 shadow-xs w-40">
+          <img src="${escapeHtml(PIX_PAYMENT_INFO.qrCodeSrc)}" alt="QR Code PIX Catequese" class="w-28 h-28 object-contain">
+          <p class="text-[10px] font-bold text-slate-800 text-center mt-1.5">QR Code PIX</p>
+          <p class="text-[9px] text-slate-500 text-center leading-tight">Valor: ${escapeHtml(PIX_PAYMENT_INFO.valor)}</p>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 // Estado global do portal público
 let portalConfig = {
@@ -1323,6 +1409,7 @@ function renderSuccessScreen(record, pendentes) {
 
   const pendBox = document.getElementById('sucesso-pendencias-box');
   if (pendentes.length > 0) {
+    const pagamentoPendente = pendentes.includes('pagamento');
     pendBox.classList.remove('hidden');
     pendBox.innerHTML = `
       <p class="font-bold mb-1.5">⚠️ Documentos pendentes (${pendentes.length}):</p>
@@ -1330,6 +1417,7 @@ function renderSuccessScreen(record, pendentes) {
         ${pendentes.map(k => `<li>${escapeHtml((DOC_TYPES_DEF.find(d => d.key === k) || {}).label || k)}</li>`).join('')}
       </ul>
       <p class="mt-2">Você pode enviar esses documentos depois clicando em <strong>"Já fiz inscrição — Atualizar Dados / Documentos"</strong> usando seu e-mail.</p>
+      ${pagamentoPendente ? `<div class="mt-3">${buildPixCardHtml({ nomeCatequizando: record.nome })}</div>` : ''}
     `;
   } else {
     pendBox.classList.add('hidden');
@@ -1516,8 +1604,20 @@ function openFamilyEditor(inscricaoId) {
 
 function renderFamilyEditorDocs(rec) {
   const container = document.getElementById('family-editor-docs-list');
+  const pixBox = document.getElementById('family-editor-pix-box');
   const docs = rec.documentos || {};
   const keys = Object.keys(docs);
+
+  if (pixBox) {
+    const pagDoc = docs.pagamento;
+    if (pagDoc && (pagDoc.status === 'pendente' || pagDoc.status === 'reenvio_solicitado')) {
+      pixBox.innerHTML = buildPixCardHtml({ nomeCatequizando: rec.nome });
+      pixBox.classList.remove('hidden');
+    } else {
+      pixBox.innerHTML = '';
+      pixBox.classList.add('hidden');
+    }
+  }
 
   container.innerHTML = keys.map(key => {
     const d = docs[key] || {};

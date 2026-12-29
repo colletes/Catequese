@@ -22,6 +22,12 @@ const CONFIG = {
   PORTAL_INSCRICAO_URL: 'https://catequese-icm.web.app/inscricao.html',
   PAROQUIA_NOME: 'Pastoral da Catequese — Santuário Imaculado Coração de Maria (Park Way - DF)',
   CONTATO_EMAIL: 'catequeseparoquialicm@gmail.com',
+  PIX_CHAVE: 'catequesesantuarioicm@gmail.com',
+  PIX_BANCO: 'Banco Safra',
+  PIX_AGENCIA: '0289',
+  PIX_CONTA: '00503267-4',
+  PIX_FAVORECIDO: 'Mitra Arquidiocesana de Brasília (Santuário ICM)',
+  PIX_VALOR: 'R$ 150,00',
   MAX_FILE_BYTES: 12 * 1024 * 1024, // 12 MB
   OTP_TTL_SECONDS: 900, // 15 minutos
   SESSION_TTL_SECONDS: 2400, // 40 minutos
@@ -409,6 +415,7 @@ function handleSendConfirmationEmail(payload) {
 
   var pendHtml = '';
   if (pendentes.length > 0) {
+    const pagamentoPendente = pendentes.indexOf('pagamento') !== -1;
     pendHtml =
       '<div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:12px;padding:16px;margin:18px 0;">' +
       '<p style="color:#92400e;font-weight:bold;margin:0 0 8px 0;">⚠️ Documentos pendentes para envio:</p>' +
@@ -417,6 +424,21 @@ function handleSendConfirmationEmail(payload) {
       '</ul>' +
       '<p style="color:#78350f;font-size:12px;margin:10px 0 0 0;">Você pode enviar os documentos faltantes acessando <strong>"Atualizar minha inscrição"</strong> no portal abaixo.</p>' +
       '</div>';
+    if (pagamentoPendente) {
+      pendHtml +=
+        '<div style="background:#ecfdf5;border:1px solid #10b981;border-radius:12px;padding:16px;margin:18px 0;font-size:13px;color:#064e3b;line-height:1.6;">' +
+        '<p style="font-weight:bold;margin:0 0 8px 0;color:#065f46;">💳 Dados para Pagamento via PIX — Taxa: ' + escapeHtml(CONFIG.PIX_VALOR) + '</p>' +
+        '<strong>Chave PIX (E-mail):</strong> ' + escapeHtml(CONFIG.PIX_CHAVE) + '<br>' +
+        '<strong>Instituição:</strong> ' + escapeHtml(CONFIG.PIX_BANCO) + ' • <strong>Ag.:</strong> ' + escapeHtml(CONFIG.PIX_AGENCIA) + ' • <strong>CC:</strong> ' + escapeHtml(CONFIG.PIX_CONTA) + '<br>' +
+        '<strong>Favorecido:</strong> ' + escapeHtml(CONFIG.PIX_FAVORECIDO) + '<br>' +
+        '<p style="background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:10px;margin:10px 0;color:#92400e;font-size:12px;">' +
+        '⚠️ <strong>Obrigatório:</strong> o <strong>nome completo do catequizando (' + nome + ') DEVE constar na mensagem/descrição do PIX</strong>.' +
+        '</p>' +
+        '<p style="margin:8px 0 0 0;font-size:12px;color:#065f46;">' +
+        '📌 Com carinho, lembramos que <strong>a efetivação da matrícula depende do envio e da conferência do comprovante de pagamento</strong> pelo portal abaixo. Em caso de dificuldade financeira, procure a Secretaria Paroquial — ninguém deixará de participar da catequese por esse motivo.' +
+        '</p>' +
+        '</div>';
+    }
   } else {
     pendHtml =
       '<div style="background:#ecfdf5;border:1px solid #10b981;border-radius:12px;padding:14px;margin:18px 0;color:#065f46;font-size:13px;">' +
