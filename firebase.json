@@ -12,7 +12,12 @@
       "**/*.backup.*",
       "Cadastro Catequese*.xlsx",
       "Crismandos*.csv",
-      "Lista Assinatura*"
+      "Lista Assinatura*",
+      "relatórios/**",
+      "relat*rios/**",
+      "calendário catequese 2027/**",
+      "calend*rio catequese 2027/**",
+      "tests/**"
     ],
     "rewrites": [
       {
