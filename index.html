@@ -34,7 +34,7 @@
   <!-- Configuração do Firebase & Governança LGPD -->
   <script src="firebase-config.js?v=20261111-v1"></script>
   <!-- Base Oficial de Catequistas com Fotos 3x4 Protegidas por LGPD -->
-  <script src="catequistas-data.js?v=20261229-v2"></script>
+  <script src="catequistas-data.js?v=20261229-v3"></script>
 
   <!-- Marked.js, Turndown.js, Mammoth.js & PDF.js (Processamento de Conteúdo e Conversão) -->
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -12464,6 +12464,32 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       if (!Array.isArray(targetList)) return false;
       let anyUpdated = false;
       const nowIso = new Date().toISOString();
+
+      // Remove eventual duplicata transitória 'cat-2026-clarice-fernandes' mantendo o doc oficial 'cat-2026-1798553816778'
+      const dupClariceIdx = targetList.findIndex(x => x.id === 'cat-2026-clarice-fernandes');
+      if (dupClariceIdx !== -1 && targetList.some(x => x.id === 'cat-2026-1798553816778')) {
+        targetList.splice(dupClariceIdx, 1);
+        anyUpdated = true;
+      }
+
+      // 0. Clarice Fernandes Bezerra (Linha 109 — 22/12/2026, doc oficial cat-2026-1798553816778): completa ficha provisória
+      const cl = targetList.find(x => x.id === 'cat-2026-1798553816778');
+      if (cl) {
+        let mod = false;
+        if (!cl.nomeCompleto || cl.nomeCompleto.trim() === 'Clarice') { cl.nomeCompleto = 'Clarice Fernandes Bezerra'; mod = true; }
+        if (!cl.apelido || !cl.apelido.trim()) { cl.apelido = 'Clarice'; mod = true; }
+        if (!cl.nomeConhecido || !cl.nomeConhecido.trim()) { cl.nomeConhecido = 'Clarice'; mod = true; }
+        if (!cl.dataNascimento || cl.dataNascimento === 'Não informada') { cl.dataNascimento = '02/09/2010'; mod = true; }
+        if (!cl.telefone || cl.telefone === '61995940605') { cl.telefone = '(61) 99594-0605'; cl.telefoneRaw = '5561995940605'; mod = true; }
+        if (!cl.email || !cl.email.trim()) { cl.email = 'fernandesclarice0209@gmail.com'; mod = true; }
+        if (!cl.profissao || !cl.profissao.trim()) { cl.profissao = 'Estudante'; mod = true; }
+        if (!cl.endereco || !cl.endereco.trim()) { cl.endereco = 'Quadra 105, Residencial Portal das Hortências, Águas Claras'; mod = true; }
+        if (!cl.paroquia || cl.paroquia.trim() === 'Santuário do Imaculado Coração de Maria') { cl.paroquia = 'Santuário Imaculado Coração de Maria'; mod = true; }
+        if (mod) {
+          cl.updatedAt = nowIso;
+          anyUpdated = true;
+        }
+      }
 
       // 1. José Henrique Martins da Silva (Linha 108 — 12/12/2026): corrige e-mail truncado e estado civil vazio sem sobrescrever status/endereço
       const jh = targetList.find(x => x.id === 'cat-2026-23');

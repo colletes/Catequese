@@ -3264,7 +3264,7 @@ window.SEED_CATEQUISTAS_2026 = [
     "turmas": []
   },
   {
-    "id": "cat-2026-clarice-fernandes",
+    "id": "cat-2026-1798553816778",
     "row": 109,
     "nomeCompleto": "Clarice Fernandes Bezerra",
     "apelido": "Clarice",
@@ -3275,21 +3275,21 @@ window.SEED_CATEQUISTAS_2026 = [
     "email": "fernandesclarice0209@gmail.com",
     "profissao": "Estudante",
     "endereco": "Quadra 105, Residencial Portal das Hortências, Águas Claras",
-    "estadoCivil": "Solteira",
+    "estadoCivil": "Solteiro(a)",
     "paroquia": "Santuário Imaculado Coração de Maria",
     "etapaDeclarada": "Pré-Eucarístia",
-    "etapaPrincipal": "Pré Eucaristia",
-    "funcaoPrincipal": "Auxiliar em Formação",
+    "etapaPrincipal": "Eucaristia I",
+    "funcaoPrincipal": "Catequista Titular",
     "funcoes": [
-      "Auxiliar em Formação — Pré Eucaristia (Turma 02)"
+      "Catequista Titular"
     ],
     "turmas": [
       {
-        "stage": "Pré Eucaristia",
-        "turma": "Turma 02",
-        "funcao": "Auxiliar em Formação",
-        "dayTime": "Sábado: 08:30 às 10:00",
-        "room": "Sala Santo André (Sala 15 - Salão Par.)"
+        "stage": "Etapa 1 - Ano B",
+        "turma": "Turma 01",
+        "funcao": "Catequista Titular",
+        "dayTime": "Ano Pastoral 2026",
+        "room": "Centro Catequético"
       }
     ],
     "foto": null,
