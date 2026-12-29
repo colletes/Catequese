@@ -2,7 +2,7 @@
 // PASTORAL DA CATEQUESE — SANTUÁRIO IMACULADO CORAÇÃO DE MARIA
 // CADASTRO GERAL DE CATEQUISTAS (ANO PASTORAL 2026)
 // Base Oficial com Fotos 3x4 e Correlação de Funções Acumuladas (LGPD)
-// Atualizado automaticamente em 24/09/2026 23:41:01
+// Atualizado automaticamente em 29/12/2026 11:52:00
 // ==========================================================================
 
 window.SEED_CATEQUISTAS_2026 = [
@@ -524,8 +524,8 @@ window.SEED_CATEQUISTAS_2026 = [
     "row": 17,
     "nomeCompleto": "Maria Laura Barbosa Chaves",
     "dataNascimento": "17/01/1987",
-    "telefone": "061993293801",
-    "telefoneRaw": "061993293801",
+    "telefone": "(61) 99329-3801",
+    "telefoneRaw": "5561993293801",
     "email": "finigarimpo@gmail.com",
     "profissao": "Empreendedora",
     "endereco": "Quadra 201 bloco G lote 04 apt 904",
@@ -773,7 +773,7 @@ window.SEED_CATEQUISTAS_2026 = [
     "dataNascimento": "28/08/1967",
     "telefone": "(61) 98173-6168",
     "telefoneRaw": "5561981736168",
-    "email": "henriquepapa2009@gmail.",
+    "email": "henriquepapa2009@gmail.com",
     "profissao": "Militar",
     "endereco": "Quadra 301 rua A conjunto 1 lotes 9/10 apto 804 residencial Mondeo- Águas Claras DF",
     "estadoCivil": "Casado",
@@ -875,8 +875,8 @@ window.SEED_CATEQUISTAS_2026 = [
     "row": 27,
     "nomeCompleto": "Priscila Ayres da Fonseca Andrade",
     "dataNascimento": "12/01/1986",
-    "telefone": "061 9 9609-4213",
-    "telefoneRaw": "061996094213",
+    "telefone": "(61) 99609-4213",
+    "telefoneRaw": "5561996094213",
     "email": "priscilayres@gmail.com",
     "profissao": "Servidora pública",
     "endereco": "Rua Manacá Sul lote 4 apto 903 Águas Claras",
@@ -945,8 +945,8 @@ window.SEED_CATEQUISTAS_2026 = [
     "row": 29,
     "nomeCompleto": "Ana Luísa Chaves Ribeiro Nascimento",
     "dataNascimento": "10/08/2004",
-    "telefone": "(061) 9 9641-5187",
-    "telefoneRaw": "061996415187",
+    "telefone": "(61) 99641-5187",
+    "telefoneRaw": "5561996415187",
     "email": "analuisachavesrn@gmail.com",
     "profissao": "Estudante",
     "endereco": "Quadra 202, lote 7/9, condomínio sinfonia, Águas Claras - DF",
@@ -1062,8 +1062,8 @@ window.SEED_CATEQUISTAS_2026 = [
     "row": 32,
     "nomeCompleto": "Rosângela Ferreira dos Santos",
     "dataNascimento": "27/07/1965",
-    "telefone": "061 98449-9596",
-    "telefoneRaw": "061984499596",
+    "telefone": "(61) 98449-9596",
+    "telefoneRaw": "5561984499596",
     "email": "rfguerra@uol.com.br",
     "profissao": "Aposentada",
     "endereco": "Quadra 107 Rua E Lote 04 Ap 405 Águas Claras",
@@ -2153,10 +2153,10 @@ window.SEED_CATEQUISTAS_2026 = [
     "telefone": "(61) 99179-2812",
     "telefoneRaw": "5561991792812",
     "email": "brunacn13@gmail.com",
-    "profissao": "Estudante",
+    "profissao": "Universitária",
     "endereco": "Águas Claras, quadra 204, lote 7, apartamento 1304",
-    "estadoCivil": "Solteiro",
-    "paroquia": "Nossa Senhora Assunção",
+    "estadoCivil": "Solteira",
+    "paroquia": "Paróquia Nossa Senhora da Assunção",
     "etapaDeclarada": "Perseverança",
     "turmas": [
       {
@@ -2336,8 +2336,8 @@ window.SEED_CATEQUISTAS_2026 = [
     "row": 71,
     "nomeCompleto": "Heloisa Fortes de Castro e Castro",
     "dataNascimento": "10/05/1975",
-    "telefone": "06198155-4472",
-    "telefoneRaw": "061981554472",
+    "telefone": "(61) 98155-4472",
+    "telefoneRaw": "5561981554472",
     "email": "hefori@gmail.com",
     "profissao": "Fonoaudióloga",
     "endereco": "Qd 203 LT 04 apto 804 BL A",
@@ -2432,8 +2432,8 @@ window.SEED_CATEQUISTAS_2026 = [
     "row": 75,
     "nomeCompleto": "Nádia Soares Sales",
     "dataNascimento": "08/05/1984",
-    "telefone": "(061) 9 9882-0009",
-    "telefoneRaw": "061998820009",
+    "telefone": "(61) 99882-0009",
+    "telefoneRaw": "5561998820009",
     "email": "nadiacrista222@gmail.com",
     "profissao": "Professora/Pedagoga",
     "endereco": "QN 33 conjunto 2 casa 20",
@@ -3262,5 +3262,39 @@ window.SEED_CATEQUISTAS_2026 = [
     "ativo": true,
     "funcoes": [],
     "turmas": []
+  },
+  {
+    "id": "cat-2026-clarice-fernandes",
+    "row": 109,
+    "nomeCompleto": "Clarice Fernandes Bezerra",
+    "apelido": "Clarice",
+    "nomeConhecido": "Clarice",
+    "dataNascimento": "02/09/2010",
+    "telefone": "(61) 99594-0605",
+    "telefoneRaw": "5561995940605",
+    "email": "fernandesclarice0209@gmail.com",
+    "profissao": "Estudante",
+    "endereco": "Quadra 105, Residencial Portal das Hortências, Águas Claras",
+    "estadoCivil": "Solteira",
+    "paroquia": "Santuário Imaculado Coração de Maria",
+    "etapaDeclarada": "Pré-Eucarístia",
+    "etapaPrincipal": "Pré Eucaristia",
+    "funcaoPrincipal": "Auxiliar em Formação",
+    "funcoes": [
+      "Auxiliar em Formação — Pré Eucaristia (Turma 02)"
+    ],
+    "turmas": [
+      {
+        "stage": "Pré Eucaristia",
+        "turma": "Turma 02",
+        "funcao": "Auxiliar em Formação",
+        "dayTime": "Sábado: 08:30 às 10:00",
+        "room": "Sala Santo André (Sala 15 - Salão Par.)"
+      }
+    ],
+    "foto": null,
+    "fotoFaceDetected": false,
+    "status": "ativo",
+    "ativo": true
   }
 ];

@@ -34,7 +34,7 @@
   <!-- Configuração do Firebase & Governança LGPD -->
   <script src="firebase-config.js?v=20261111-v1"></script>
   <!-- Base Oficial de Catequistas com Fotos 3x4 Protegidas por LGPD -->
-  <script src="catequistas-data.js?v=20261111-v1"></script>
+  <script src="catequistas-data.js?v=20261229-v2"></script>
 
   <!-- Marked.js, Turndown.js, Mammoth.js & PDF.js (Processamento de Conteúdo e Conversão) -->
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -12460,6 +12460,77 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       window.applyCatequistaStatusFromYear = applyCatequistaStatusFromYear;
     }
 
+    function applyPlanilha2026V3ConstructiveUpdates(targetList) {
+      if (!Array.isArray(targetList)) return false;
+      let anyUpdated = false;
+      const nowIso = new Date().toISOString();
+
+      // 1. José Henrique Martins da Silva (Linha 108 — 12/12/2026): corrige e-mail truncado e estado civil vazio sem sobrescrever status/endereço
+      const jh = targetList.find(x => x.id === 'cat-2026-23');
+      if (jh) {
+        let mod = false;
+        if (!jh.email || jh.email.trim() === 'henriquepapa2009@gmail.') {
+          jh.email = 'henriquepapa2009@gmail.com';
+          mod = true;
+        }
+        if (!jh.estadoCivil || !jh.estadoCivil.trim()) {
+          jh.estadoCivil = 'Casado';
+          mod = true;
+        }
+        if (mod) {
+          jh.updatedAt = nowIso;
+          anyUpdated = true;
+        }
+      }
+
+      // 2. Bruna Cruvinel Nascimento (Linhas 105 e 106 — 28/10 e 07/11/2026): atualiza profissão e estado civil preservando data de nascimento 13/01/2008
+      const bc = targetList.find(x => x.id === 'cat-2026-64');
+      if (bc) {
+        let mod = false;
+        if (!bc.profissao || bc.profissao.trim().toLowerCase() === 'estudante') {
+          bc.profissao = 'Universitária';
+          mod = true;
+        }
+        if (!bc.estadoCivil || !bc.estadoCivil.trim() || bc.estadoCivil.trim() === 'Solteiro') {
+          bc.estadoCivil = 'Solteira';
+          mod = true;
+        }
+        if (bc.dataNascimento === '13/01/2027') {
+          bc.dataNascimento = '13/01/2008';
+          mod = true;
+        }
+        if (!bc.paroquia || bc.paroquia.trim() === 'Nossa Senhora Assunção') {
+          bc.paroquia = 'Paróquia Nossa Senhora da Assunção';
+          mod = true;
+        }
+        if (mod) {
+          bc.updatedAt = nowIso;
+          anyUpdated = true;
+        }
+      }
+
+      // 3. Padronização construtiva de telefoneRaw (WhatsApp 5561...) nas 6 fichas legadas com prefixo 061
+      const PHONE_FIXES = {
+        'cat-2026-16': ['(61) 99329-3801', '5561993293801'],
+        'cat-2026-26': ['(61) 99609-4213', '5561996094213'],
+        'cat-2026-28': ['(61) 99641-5187', '5561996415187'],
+        'cat-2026-31': ['(61) 98449-9596', '5561984499596'],
+        'cat-2026-70': ['(61) 98155-4472', '5561981554472'],
+        'cat-2026-74': ['(61) 99882-0009', '5561998820009']
+      };
+      Object.entries(PHONE_FIXES).forEach(([cid, [fmt, raw]]) => {
+        const c = targetList.find(x => x.id === cid);
+        if (c && (!c.telefoneRaw || c.telefoneRaw.startsWith('061'))) {
+          c.telefone = fmt;
+          c.telefoneRaw = raw;
+          c.updatedAt = nowIso;
+          anyUpdated = true;
+        }
+      });
+
+      return anyUpdated;
+    }
+
     function getCatequistasRegistrationData() {
       const seedSource = (typeof window !== 'undefined' && Array.isArray(window.SEED_CATEQUISTAS_2026) && window.SEED_CATEQUISTAS_2026.length > 0)
         ? window.SEED_CATEQUISTAS_2026
@@ -12518,6 +12589,14 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 changed = true;
               });
               try { localStorage.setItem('catequese_mig_planilha2026_v1', '1'); } catch (e) {}
+            }
+
+            // Migração construtiva v3 (planilha 'Cadastro Catequese 2026 (respostas) (3).xlsx'): aplica atualizações autorizadas sem sobrescrever status/edições
+            if (!localStorage.getItem('catequese_mig_planilha2026_v3')) {
+              if (applyPlanilha2026V3ConstructiveUpdates(parsed)) {
+                changed = true;
+              }
+              try { localStorage.setItem('catequese_mig_planilha2026_v3', '1'); } catch (e) {}
             }
 
             // Higienização de coordenação de etapa 2026 para Piante e Tiago Milfont
@@ -12618,6 +12697,13 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                     changed = true;
                   }
 
+                  // Reidrata foto do seed caso tenha sido compactada no localStorage por limite de quota (5MB)
+                  if (found.fotoFromSeed && !found.foto && !found.fotoRemoved && seedCat.foto) {
+                    found.foto = seedCat.foto;
+                    found.fotoFaceDetected = seedCat.fotoFaceDetected;
+                    delete found.fotoFromSeed;
+                  }
+
                   // Se o registro local já foi editado pelo usuário (tem updatedAt), não sobrescreva dados do seed para preservar alterações
                   if (found.updatedAt) return;
 
@@ -12705,6 +12791,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               id: cat.id,
               nomeCompleto: cat.nomeCompleto || '',
               apelido: cat.apelido || cat.nomeConhecido || '',
+              ...(cat.nomeConhecido ? { nomeConhecido: cat.nomeConhecido } : {}),
               dataNascimento: cat.dataNascimento || '',
               telefone: cat.telefone || '',
               telefoneRaw: cat.telefoneRaw || '',
@@ -12715,6 +12802,7 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               paroquia: cat.paroquia || '',
               etapaDeclarada: cat.etapaDeclarada || '',
               turmas: cat.turmas || [],
+              ...(Array.isArray(cat.funcoes) ? { funcoes: cat.funcoes } : {}),
               etapaPrincipal: cat.etapaPrincipal || '',
               funcaoPrincipal: cat.funcaoPrincipal || '',
               status: cat.status || (cat.ativo === false ? 'afastado' : 'ativo'),
@@ -12842,6 +12930,11 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
           }
         });
 
+        // Aplica atualizações construtivas da planilha v3 também após o pull inicial do Firestore (cobre navegadores novos antes do 1º sync para a nuvem)
+        if (applyPlanilha2026V3ConstructiveUpdates(list)) {
+          changed = true;
+        }
+
         // Autocura complementar: se algum catequista local ficou sem apelido após o merge, resgata de SEED_CATEQUISTAS_2026
         const seedList = (typeof window !== 'undefined' && Array.isArray(window.SEED_CATEQUISTAS_2026)) ? window.SEED_CATEQUISTAS_2026 : [];
         list.forEach(c => {
@@ -12862,17 +12955,16 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
 
         if (changed) {
           saveCatequistasRegistrationData(list);
-          if (typeof filterCatequistasList === 'function') {
-            filterCatequistasList();
-          }
-          if (typeof updateCatequistasCounters === 'function') {
-            updateCatequistasCounters();
-          }
           console.log(`✅ Base de catequistas atualizada da nuvem (${snapshot.size} registros).`);
-        } else {
-          if (typeof updateCatequistasCounters === 'function') {
-            updateCatequistasCounters();
-          }
+        }
+        if (typeof filterCatequistasList === 'function') {
+          filterCatequistasList();
+        }
+        if (typeof renderOrganogramaAll === 'function') {
+          renderOrganogramaAll();
+        }
+        if (typeof updateCatequistasCounters === 'function') {
+          updateCatequistasCounters();
         }
       } catch (e) {
         console.warn('Sync Firestore catequistas mantido localmente:', e);
@@ -12883,7 +12975,24 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       try {
         localStorage.setItem(STORAGE_KEY_CATEQUISTAS_2026, JSON.stringify(data));
       } catch (e) {
-        console.warn('Erro ao salvar dados de catequistas no storage:', e);
+        // Fallback contra QuotaExceededError (5MB do navegador): omite apenas fotos base64 idênticas ao seed estático
+        try {
+          const seedList = (typeof window !== 'undefined' && Array.isArray(window.SEED_CATEQUISTAS_2026)) ? window.SEED_CATEQUISTAS_2026 : [];
+          const compact = (Array.isArray(data) ? data : []).map(c => {
+            if (!c || !c.foto || c.fotoRemoved) return c;
+            const sd = seedList.find(s => s.id === c.id);
+            if (sd && sd.foto === c.foto) {
+              const copy = { ...c, fotoFromSeed: true };
+              delete copy.foto;
+              return copy;
+            }
+            return c;
+          });
+          localStorage.removeItem(STORAGE_KEY_CATEQUISTAS_2026);
+          localStorage.setItem(STORAGE_KEY_CATEQUISTAS_2026, JSON.stringify(compact));
+        } catch (e2) {
+          console.warn('Erro ao salvar dados de catequistas no storage:', e2);
+        }
       }
       // Guarda de reentrada: updateCatequistasCounters lê os dados e pode disparar novo save (evita recursão infinita)
       if (typeof updateCatequistasCounters === 'function' && !window._savingCatequistasCounters) {
