@@ -15805,16 +15805,6 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   "colorTheme": "purple",
                   "turmas": [
                         {
-                              "id": "t-cj-1",
-                              "turma": "Turma 01",
-                              "dayTime": "Segunda: 20:00 às 21:30",
-                              "catechists": "José Bernardo e Priscila Mesquita",
-                              "auxiliares": [],
-                              "semCatequista": false,
-                              "room": "Sala São Marcos (Sala 12 - Salão Par.)",
-                              "hall": "Salão Paroquial"
-                        },
-                        {
                               "id": "t-cj-3",
                               "turma": "Turma 03",
                               "dayTime": "Sábado: 08:30 às 10:00",
@@ -15874,6 +15864,16 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                   "criteria": "Mínimo: 14 anos",
                   "colorTheme": "violet",
                   "turmas": [
+                        {
+                              "id": "t-cj-1",
+                              "turma": "Turma 01",
+                              "dayTime": "Segunda: 20:00 às 21:30",
+                              "catechists": "José Bernardo e Priscila Mesquita",
+                              "auxiliares": [],
+                              "semCatequista": false,
+                              "room": "Sala São Marcos (Sala 12 - Salão Par.)",
+                              "hall": "Salão Paroquial"
+                        },
                         {
                               "id": "t-cj-2",
                               "turma": "Turma 02",
@@ -16400,6 +16400,24 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 });
               }
             });
+
+            // Migração v7 (29/12/2026): Move Turma 01 (José Bernardo e Priscila Mesquita) de Crisma Jovem (Ano 1) para Crisma Jovem (Ano 2) em 2027
+            const MIG_2027_MOVE_CJ_T1_V7 = '2026-12-29T16:45:00.000Z';
+            if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_MOVE_CJ_T1_V7)) {
+              const stAno1 = parsed['org-2027'].stages.find(s => s && s.id === 'etapa3-jovens');
+              const stAno2 = parsed['org-2027'].stages.find(s => s && s.id === 'cj');
+              if (stAno1 && stAno2 && Array.isArray(stAno1.turmas)) {
+                const idxT1 = stAno1.turmas.findIndex(t => t && (t.id === 't-cj-1' || t.turma === 'Turma 01'));
+                if (idxT1 !== -1) {
+                  const [movedTurma] = stAno1.turmas.splice(idxT1, 1);
+                  if (!Array.isArray(stAno2.turmas)) stAno2.turmas = [];
+                  if (!stAno2.turmas.some(t => t && (t.id === movedTurma.id || t.turma === movedTurma.turma))) {
+                    stAno2.turmas.unshift(movedTurma);
+                  }
+                  parsed['org-2027'].updatedAt = MIG_2027_MOVE_CJ_T1_V7;
+                }
+              }
+            }
 
             // Garante ordenação consistente das turmas pelo nome em cada etapa
             Object.values(parsed).forEach(orgItem => {
