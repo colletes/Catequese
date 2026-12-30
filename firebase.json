@@ -21,6 +21,10 @@
     ],
     "rewrites": [
       {
+        "source": "/atividades",
+        "destination": "/atividades.html"
+      },
+      {
         "source": "/inscricao",
         "destination": "/inscricao.html"
       },

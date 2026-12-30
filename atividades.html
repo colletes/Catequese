@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Caderno de Atividades • Catequese ICM — Etapa 1</title>
+  <meta name="description" content="Atividades de casa da Catequese do Santuário do Imaculado Coração de Maria — Etapa 1 • Ano A (Bloco 1: Querigma). Colorir, desenhar, colar adesivos e rezar em família.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="atividades.css">
+</head>
+<body>
+  <!-- Cabeçalho acolhedor do Santuário -->
+  <header class="site-header">
+    <div class="header-inner">
+      <button type="button" id="btnHomeLogo" class="brand" aria-label="Voltar para a lista de encontros">
+        <img src="brasao-icm.png" alt="Brasão Santuário ICM" class="brand-logo" onerror="this.style.display='none'">
+        <div class="brand-text">
+          <span class="brand-kicker">Santuário do Imaculado Coração de Maria</span>
+          <span class="brand-title">Meu Caderno de Atividades</span>
+        </div>
+      </button>
+
+      <div class="header-actions">
+        <button type="button" id="btnChildName" class="pill-btn pill-gold" title="Colocar meu nome">
+          <span aria-hidden="true">✏️</span>
+          <span id="childNameLabel">Meu nome</span>
+        </button>
+        <div class="progress-badge" id="progressBadge" title="Atividades concluídas">
+          <span aria-hidden="true">⭐</span>
+          <span id="progressCount">0/8</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- TELA 1: LISTA DOS ENCONTROS -->
+  <main id="homeView" class="home-view">
+    <section class="hero-card">
+      <div class="hero-badge">Etapa 1 • Ano A • Bloco 1: Querigma</div>
+      <h1>Olá, amigo(a) de Jesus!</h1>
+      <p>
+        Escolha o encontro da semana para <strong>colorir</strong>, fazer um
+        <strong>desenho livre com adesivos</strong> e viver a
+        <strong>missão em casa</strong> com a sua família.
+      </p>
+      <div class="hero-tips">
+        <span>🎨 Pinte sem sair da linha</span>
+        <span>✨ Use glitter e arco-íris</span>
+        <span>💾 Salva sozinho neste aparelho</span>
+      </div>
+    </section>
+
+    <section class="encounters-grid" id="encountersGrid" aria-label="Encontros do Bloco 1">
+      <!-- Renderizado por atividades.js -->
+    </section>
+
+    <footer class="home-footer">
+      <p>
+        Este caderno funciona direto no celular, tablet ou computador — <strong>sem precisar de login</strong>.
+        Os desenhos ficam salvos apenas neste aparelho e você pode baixar ou compartilhar com o(a) catequista!
+      </p>
+    </footer>
+  </main>
+
+  <!-- TELA 2: ESTÚDIO DO ENCONTRO -->
+  <section id="studioView" class="studio-view hidden" aria-live="polite">
+    <div class="studio-topbar">
+      <button type="button" id="btnBackHome" class="nav-back-btn">
+        <span aria-hidden="true">←</span>
+        <span>Encontros</span>
+      </button>
+
+      <div class="studio-heading">
+        <span id="studioEncKicker" class="studio-kicker">Encontro 01</span>
+        <h2 id="studioEncTitle">Acolhida na Casa de Jesus</h2>
+      </div>
+
+      <div class="studio-save-state" id="saveState" aria-live="polite">
+        <span class="save-dot"></span>
+        <span id="saveStateText">Salvo</span>
+      </div>
+    </div>
+
+    <!-- 3 Abas Principais -->
+    <nav class="mode-tabs" role="tablist" aria-label="Atividades do encontro">
+      <button type="button" class="mode-tab active" data-mode="colorir" role="tab" aria-selected="true">
+        <span aria-hidden="true">🖍️</span>
+        <span>Colorir</span>
+      </button>
+      <button type="button" class="mode-tab" data-mode="livre" role="tab" aria-selected="false">
+        <span aria-hidden="true">✨</span>
+        <span>Desenho Livre</span>
+      </button>
+      <button type="button" class="mode-tab" data-mode="missao" role="tab" aria-selected="false">
+        <span aria-hidden="true">👨‍👩‍👧‍👦</span>
+        <span>Missão em Casa</span>
+      </button>
+    </nav>
+
+    <!-- Faixa com o desafio / frase-âncora -->
+    <div id="activityBanner" class="activity-banner">
+      <div class="activity-banner-text">
+        <strong id="bannerLabel">Colorindo a história:</strong>
+        <span id="bannerPrompt">Pinte bem bonito e coloque seu nome no cartão!</span>
+      </div>
+      <div class="banner-actions">
+        <button type="button" id="btnToggleZoomBar" class="mini-btn" title="Zoom">🔍 <span id="zoomPercent">100%</span></button>
+        <button type="button" id="btnFinishArt" class="finish-btn">
+          <span aria-hidden="true">🎉</span>
+          <span>Pronto! Baixar / Enviar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Área de Desenho / Colorir -->
+    <div id="canvasWorkspace" class="canvas-workspace">
+      <!-- Barra esquerda de ferramentas (ou inferior no mobile) -->
+      <aside class="tools-rail" aria-label="Ferramentas de pintura">
+        <button type="button" class="tool-btn active" data-tool="bucket" title="Balde mágico (preenche área)">
+          <span class="tool-icon" aria-hidden="true">🪣</span>
+          <span class="tool-label">Balde</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="brush" title="Pincel macio">
+          <span class="tool-icon" aria-hidden="true">🖌️</span>
+          <span class="tool-label">Pincel</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="crayon" title="Giz de cera">
+          <span class="tool-icon" aria-hidden="true">🖍️</span>
+          <span class="tool-label">Giz</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="rainbow" title="Arco-íris mágico">
+          <span class="tool-icon" aria-hidden="true">🌈</span>
+          <span class="tool-label">Arco-íris</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="glitter" title="Caneta glitter">
+          <span class="tool-icon" aria-hidden="true">✨</span>
+          <span class="tool-label">Glitter</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="eraser" title="Borracha">
+          <span class="tool-icon" aria-hidden="true">🧼</span>
+          <span class="tool-label">Apagar</span>
+        </button>
+        <div class="tool-divider"></div>
+        <button type="button" class="tool-btn" data-panel="stickers" title="Adesivos">
+          <span class="tool-icon" aria-hidden="true">💖</span>
+          <span class="tool-label">Adesivos</span>
+        </button>
+        <button type="button" class="tool-btn" data-panel="text" title="Carimbos de texto e nome">
+          <span class="tool-icon" aria-hidden="true">🔤</span>
+          <span class="tool-label">Texto</span>
+        </button>
+        <button type="button" class="tool-btn" data-panel="frames" title="Molduras de cartão">
+          <span class="tool-icon" aria-hidden="true">🖼️</span>
+          <span class="tool-label">Moldura</span>
+        </button>
+      </aside>
+
+      <!-- Centro: Palco do Canvas com Zoom & Pan -->
+      <div class="canvas-stage-wrap">
+        <div class="canvas-stage-controls">
+          <div class="history-btns">
+            <button type="button" id="btnUndo" class="icon-circle-btn" title="Desfazer" disabled aria-label="Desfazer">↶</button>
+            <button type="button" id="btnRedo" class="icon-circle-btn" title="Refazer" disabled aria-label="Refazer">↷</button>
+          </div>
+
+          <div class="zoom-btns">
+            <button type="button" id="btnZoomOut" class="icon-circle-btn" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
+            <button type="button" id="btnZoomReset" class="zoom-reset-btn" title="Ajustar à tela">Ajustar</button>
+            <button type="button" id="btnZoomIn" class="icon-circle-btn" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+          </div>
+
+          <button type="button" id="btnClearCanvas" class="clear-btn" title="Limpar folha">
+            <span aria-hidden="true">🗑️</span>
+            <span class="hide-sm">Limpar</span>
+          </button>
+        </div>
+
+        <div id="canvasViewport" class="canvas-viewport">
+          <div id="canvasTransform" class="canvas-transform">
+            <div id="artboard" class="artboard">
+              <!-- Fundo branco / folha -->
+              <div class="artboard-bg"></div>
+              <!-- Camada de pintura da criança -->
+              <canvas id="paintCanvas" width="1152" height="864"></canvas>
+              <!-- Camada de traço preto (multiply) — visível apenas no modo Colorir -->
+              <canvas id="lineArtCanvas" width="1152" height="864"></canvas>
+              <!-- Camada de adesivos e textos arrastáveis -->
+              <div id="objectsLayer" class="objects-layer"></div>
+              <!-- Camada de moldura decorativa -->
+              <canvas id="frameCanvas" width="1152" height="864"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra rápida de ação do adesivo/texto selecionado -->
+        <div id="objectToolbar" class="object-toolbar hidden">
+          <button type="button" id="btnObjSmaller" class="obj-btn" title="Diminuir">− Tamanho</button>
+          <button type="button" id="btnObjLarger" class="obj-btn" title="Aumentar">+ Tamanho</button>
+          <button type="button" id="btnObjRotateL" class="obj-btn" title="Girar à esquerda">↺</button>
+          <button type="button" id="btnObjRotateR" class="obj-btn" title="Girar à direita">↻</button>
+          <button type="button" id="btnObjFront" class="obj-btn" title="Trazer para frente">⬆️</button>
+          <button type="button" id="btnObjDup" class="obj-btn" title="Duplicar">📋</button>
+          <button type="button" id="btnObjDelete" class="obj-btn obj-btn-danger" title="Apagar adesivo">🗑️</button>
+          <button type="button" id="btnObjDone" class="obj-btn obj-btn-ok" title="Concluir">✓ Ok</button>
+        </div>
+
+        <!-- Barra de cores + tamanho do pincel -->
+        <div class="palette-bar" id="paletteBar">
+          <div class="brush-sizes" role="group" aria-label="Grossura do pincel">
+            <button type="button" class="size-dot" data-size="8" title="Fino"><span style="width:8px;height:8px"></span></button>
+            <button type="button" class="size-dot active" data-size="18" title="Médio"><span style="width:14px;height:14px"></span></button>
+            <button type="button" class="size-dot" data-size="34" title="Grosso"><span style="width:20px;height:20px"></span></button>
+            <button type="button" class="size-dot" data-size="56" title="Gigante"><span style="width:26px;height:26px"></span></button>
+          </div>
+
+          <div class="color-swatches" id="colorSwatches" role="group" aria-label="Cores">
+            <!-- Preenchido por atividades.js -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Gaveta lateral (Adesivos / Texto / Molduras) -->
+      <aside id="extrasDrawer" class="extras-drawer hidden" aria-label="Adesivos, textos e molduras">
+        <div class="drawer-header">
+          <h3 id="drawerTitle">Adesivos</h3>
+          <button type="button" id="btnCloseDrawer" class="icon-circle-btn" aria-label="Fechar painel">✕</button>
+        </div>
+
+        <!-- Painel de Adesivos -->
+        <div id="panelStickers" class="drawer-panel">
+          <div class="sticker-cats" id="stickerCats"></div>
+          <div class="stickers-grid" id="stickersGrid"></div>
+          <p class="drawer-hint">Toque em um adesivo para colar na folha. Depois você pode arrastar, aumentar e girar!</p>
+        </div>
+
+        <!-- Painel de Texto / Carimbos -->
+        <div id="panelText" class="drawer-panel hidden">
+          <label class="field-label" for="customTextInput">Escreva seu nome ou uma frase:</label>
+          <div class="text-input-row">
+            <input type="text" id="customTextInput" maxlength="36" placeholder="Ex.: Ana • Jesus me ama!">
+            <button type="button" id="btnAddCustomText" class="pill-btn pill-purple">Colar</button>
+          </div>
+
+          <div class="text-style-row">
+            <span class="field-label">Cor do texto:</span>
+            <div id="textColorSwatches" class="mini-swatches"></div>
+          </div>
+
+          <span class="field-label" style="margin-top:12px;display:block;">Carimbos prontos:</span>
+          <div id="textStampsList" class="stamps-list"></div>
+        </div>
+
+        <!-- Painel de Molduras -->
+        <div id="panelFrames" class="drawer-panel hidden">
+          <p class="drawer-hint" style="margin-top:0;">Escolha uma moldura bonita para transformar seu desenho em cartão:</p>
+          <div id="framesGrid" class="frames-grid"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Aba 3: Missão em Casa (Família) -->
+    <div id="missionWorkspace" class="mission-workspace hidden">
+      <div class="mission-card" id="missionCard">
+        <!-- Renderizado por atividades.js -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal: Nome da Criança -->
+  <div id="nameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
+    <div class="modal-card">
+      <h3 id="nameModalTitle">Qual é o seu nome?</h3>
+      <p>Seu nome vai aparecer no topo do caderno e nas molduras dos seus cartões!</p>
+      <input type="text" id="modalNameInput" maxlength="32" placeholder="Digite seu nome aqui..." autocomplete="off">
+      <div class="modal-actions">
+        <button type="button" id="btnCancelName" class="pill-btn pill-ghost">Depois</button>
+        <button type="button" id="btnSaveName" class="pill-btn pill-purple">Salvar nome</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Limpar -->
+  <div id="clearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clearModalTitle">
+    <div class="modal-card">
+      <h3 id="clearModalTitle">Quer limpar esta folha?</h3>
+      <p>Isso apaga a pintura e os adesivos desta atividade para começar de novo.</p>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelClear" class="pill-btn pill-ghost">Não, deixar assim</button>
+        <button type="button" id="btnConfirmClear" class="pill-btn pill-danger">Sim, limpar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Obra Pronta (Baixar / Compartilhar) -->
+  <div id="shareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-card modal-share">
+      <div class="celebrate-emoji" aria-hidden="true">🌟🎉</div>
+      <h3 id="shareModalTitle">Que obra de arte linda!</h3>
+      <p>Você ganhou uma estrelinha neste encontro. Salve a imagem ou envie no WhatsApp para o(a) catequista e a família!</p>
+      <div class="share-preview-wrap">
+        <img id="sharePreviewImg" alt="Prévia da atividade pronta">
+      </div>
+      <div class="modal-actions share-actions">
+        <button type="button" id="btnCloseShare" class="pill-btn pill-ghost">Continuar pintando</button>
+        <button type="button" id="btnDownloadArt" class="pill-btn pill-gold">⬇️ Baixar imagem</button>
+        <button type="button" id="btnShareArt" class="pill-btn pill-purple">📲 Compartilhar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confete comemorativo -->
+  <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Toast suave -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="atividades-data.js"></script>
+  <script src="atividades.js"></script>
+</body>
+</html>
