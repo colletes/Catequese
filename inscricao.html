@@ -102,6 +102,31 @@
         </p>
       </div>
 
+      <!-- ALERTA DE REMATRÍCULA AUTOMÁTICA (ALUNOS DE 2026) -->
+      <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 space-y-2.5 text-xs sm:text-sm text-amber-950 leading-relaxed">
+        <div class="flex items-start gap-2.5">
+          <span class="text-lg leading-none shrink-0">⚠️</span>
+          <div class="space-y-2">
+            <p class="font-extrabold text-amber-950">
+              Atenção — Alunos que já cursaram a Catequese em 2026 (Matrícula Automática)
+            </p>
+            <p class="text-xs sm:text-sm text-amber-900">
+              Se o catequizando já foi matriculado em 2026 em uma das etapas abaixo, <strong>NÃO precisa preencher este formulário de inscrição</strong> — a matrícula é automática:
+            </p>
+            <ul class="space-y-1 text-xs sm:text-sm text-amber-950 pl-1">
+              <li>• <strong>Pré-Eucaristia (2026)</strong> → Automaticamente matriculados em <strong>Etapa 1 - Eucaristia 2</strong>.</li>
+              <li>• <strong>Eucaristia I (2026)</strong> → Automaticamente matriculados em <strong>Eucaristia II</strong>.</li>
+              <li>• <strong>Crisma Jovem (1º sem/2026)</strong> → Automaticamente matriculados em <strong>Crisma Jovem (1º Sem/2026)</strong>.</li>
+              <li>• <strong>Crisma Jovem (2º sem/2026)</strong> → Estão em curso e não precisam fazer nova inscrição.</li>
+            </ul>
+            <p class="text-xs sm:text-sm text-amber-900 pt-0.5">
+              📌 <strong>O que fazer:</strong> procure os <strong>catequistas da turma</strong> para se informar — será necessário apenas realizar o <strong>envio do comprovante da taxa</strong> conforme orientação da equipe.
+              <em class="text-amber-800 block mt-1">Obs.: Quem concluiu a Eucaristia II em 2026 e deseja ingressar na Perseverança ou na Crisma Jovem precisa realizar nova inscrição normalmente abaixo.</em>
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2.5">
           <div>
@@ -171,9 +196,9 @@
       </div>
 
       <div id="wizard-step-1-actions" class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <label class="flex items-center gap-3 cursor-pointer select-none">
-          <input type="checkbox" id="f-boas-vindas-acordo" onchange="toggleBoasVindasProceed()" class="w-5 h-5 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
-          <span class="text-sm font-bold text-slate-900">De acordo</span>
+        <label class="flex items-start gap-3 cursor-pointer select-none">
+          <input type="checkbox" id="f-boas-vindas-acordo" onchange="toggleBoasVindasProceed()" class="mt-0.5 w-5 h-5 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
+          <span class="text-xs sm:text-sm font-bold text-slate-900">De acordo — confirmo que li as orientações e que não é caso de matrícula automática de 2026</span>
         </label>
         <button type="button" id="btn-prosseguir-inscricao" disabled onclick="goToWizardStep(2)" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl gold-gradient text-slate-950 font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
           Prosseguir →
@@ -611,6 +636,14 @@
 
           <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 space-y-1">
             <p>💡 <strong>Formatos aceitos:</strong> <strong>PDF, JPG ou PNG</strong> (até 10 MB; arquivos WEBP não são aceitos). Certifique-se de que esteja legível (frente e verso quando aplicável).</p>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 text-xs text-amber-950 space-y-1.5">
+            <p class="font-bold">⚠️ Atenção obrigatória aos comprovantes sacramentais:</p>
+            <ul class="space-y-1 pl-1">
+              <li>• <strong>Batismo:</strong> <strong>NÃO vale lembrança de batismo</strong>. É obrigatório enviar a <strong>Certidão de Batismo</strong> (emitida pela paróquia).</li>
+              <li>• <strong>Matrimônio:</strong> <strong>NÃO vale certidão de casamento civil</strong>, nem <strong>casamento civil com efeito religioso</strong>. É obrigatório enviar a <strong>Certidão de Casamento Religioso</strong> (emitida pela Igreja Católica).</li>
+            </ul>
           </div>
 
           <!-- CARD DE DADOS DO PIX + QR CODE -->

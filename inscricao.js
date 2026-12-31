@@ -31,10 +31,10 @@ const PIX_PAYMENT_INFO = {
 const DOC_TYPES_DEF = [
   { key: 'identificacao', label: 'Documento de Identificação', requiredBase: true, requiredOnSubmit: true, help: 'RG ou CNH. Caso não tenha nenhum dos dois, Certidão de Nascimento (frente e verso legíveis).' },
   { key: 'residencia', label: 'Comprovante de Residência', requiredBase: true, requiredOnSubmit: true, help: 'Conta de água, luz, telefone ou similar recente.' },
-  { key: 'batismo', label: 'Certidão de Batismo', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante do Sacramento do Batismo.' },
+  { key: 'batismo', label: 'Certidão de Batismo', requiredBase: false, requiredOnSubmit: false, help: '⚠️ NÃO vale lembrança de batismo. É obrigatório enviar a Certidão de Batismo emitida pela paróquia.' },
   { key: 'eucaristia', label: 'Certidão de Primeira Comunhão', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante da Primeira Eucaristia.' },
   { key: 'crisma', label: 'Certidão de Crisma', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante do Sacramento da Crisma.' },
-  { key: 'casamento', label: 'Certidão de Matrimônio na Igreja Católica', requiredBase: false, requiredOnSubmit: false, help: 'Para catequizandos casados na Igreja Católica Apostólica Romana.' },
+  { key: 'casamento', label: 'Certidão de Casamento Religioso (Igreja Católica)', requiredBase: false, requiredOnSubmit: false, help: '⚠️ NÃO vale certidão de casamento civil nem documento de matrimônio civil com efeito religioso. Precisa ser a Certidão de Casamento Religioso emitida pela Igreja Católica.' },
   { key: 'pagamento', label: 'Comprovante de Pagamento (PIX — R$ 150,00)', requiredBase: true, requiredOnSubmit: false, help: '⚠️ O nome completo do catequizando DEVE constar na mensagem do PIX. A efetivação da matrícula depende do envio deste comprovante.' }
 ];
 
