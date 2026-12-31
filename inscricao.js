@@ -116,9 +116,11 @@ function buildPixCardHtml(opts = {}) {
 
 // Estado global do portal público
 let portalConfig = {
+  statusInscricao: 'aberta',
   aberta: true,
   semestreAtivo: '2027-1',
   appsScriptUrl: '',
+  mensagemAguardando: '',
   mensagemFechamento: '',
   etapasConfig: []
 };
@@ -168,18 +170,36 @@ async function loadPortalConfiguration() {
       `Portal Oficial de Inscrições • Semestre ${portalConfig.semestreAtivo || '2027-1'}`;
 
     document.getElementById('portal-loading').classList.add('hidden');
-    document.getElementById('portal-tabs-bar').classList.remove('hidden');
 
     populateEtapaSelect();
     refreshConditionalDocFields();
 
-    if (portalConfig.aberta === false) {
+    const statusInsc = portalConfig.statusInscricao || (portalConfig.aberta === false ? 'encerrada' : 'aberta');
+    portalConfig.statusInscricao = statusInsc;
+    portalConfig.aberta = (statusInsc === 'aberta');
+
+    if (statusInsc === 'aguardando_abertura') {
+      const awaitingBanner = document.getElementById('portal-awaiting-banner');
+      if (awaitingBanner) awaitingBanner.classList.remove('hidden');
+      const awaitingMsg = document.getElementById('portal-awaiting-msg');
+      if (awaitingMsg && portalConfig.mensagemAguardando) {
+        awaitingMsg.textContent = portalConfig.mensagemAguardando;
+      }
+      const badge1 = document.getElementById('wizard-step-1-badge');
+      if (badge1) badge1.textContent = '🗓️ INSCRIÇÕES EM BREVE — CATEQUESE';
+      const actions1 = document.getElementById('wizard-step-1-actions');
+      if (actions1) actions1.classList.add('hidden');
+      const s1 = document.getElementById('wizard-step-1');
+      if (s1) s1.classList.remove('hidden');
+    } else if (statusInsc === 'encerrada') {
+      document.getElementById('portal-tabs-bar').classList.remove('hidden');
       document.getElementById('portal-closed-banner').classList.remove('hidden');
       if (portalConfig.mensagemFechamento) {
         document.getElementById('portal-closed-msg').textContent = portalConfig.mensagemFechamento;
       }
       switchPortalMode('atualizar');
     } else {
+      document.getElementById('portal-tabs-bar').classList.remove('hidden');
       switchPortalMode('nova');
     }
   } catch (err) {
@@ -723,7 +743,10 @@ function switchPortalMode(mode) {
 
   if (mode === 'nova') {
     if (portalConfig.aberta === false) {
-      showPortalAlert('warning', 'O período de novas inscrições está fechado. Você ainda pode atualizar uma inscrição existente.');
+      const msg = portalConfig.statusInscricao === 'aguardando_abertura'
+        ? 'As inscrições ainda não foram abertas. Retorne no dia da abertura divulgado pela Paróquia.'
+        : 'O período de novas inscrições está fechado. Você ainda pode atualizar uma inscrição existente.';
+      showPortalAlert('warning', msg);
       return;
     }
     if (progBar) progBar.classList.remove('hidden');
@@ -1160,6 +1183,13 @@ function buildDedupeKey(semCpf, cpfCat, cpfResp, nome, nascimento, semestre) {
 async function handleSubmitNovaInscricao(e) {
   e.preventDefault();
   hidePortalAlert();
+
+  if (portalConfig.aberta === false) {
+    showPortalAlert('warning', portalConfig.statusInscricao === 'aguardando_abertura'
+      ? 'As inscrições ainda não foram abertas. Aguarde a data de abertura divulgada pela Paróquia.'
+      : 'O período de novas inscrições está encerrado.');
+    return;
+  }
 
   const btn = document.getElementById('btn-submit-inscricao');
   const origHtml = btn.innerHTML;

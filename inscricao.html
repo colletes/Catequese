@@ -45,6 +45,15 @@
       <p class="text-sm font-semibold text-slate-700">Carregando vagas e configurações do semestre...</p>
     </div>
 
+    <!-- AVISO DE INSCRIÇÕES AGUARDANDO ABERTURA (LINK PUBLICADO, SEM ENCERRAR) -->
+    <div id="portal-awaiting-banner" class="hidden bg-indigo-50 border-2 border-indigo-200 rounded-3xl p-6 text-center space-y-3 shadow-xs">
+      <div class="text-3xl">🗓️</div>
+      <h2 class="text-lg sm:text-xl font-bold font-heading text-indigo-950">Inscrições em Breve</h2>
+      <p id="portal-awaiting-msg" class="text-sm text-indigo-900 max-w-xl mx-auto leading-relaxed">
+        As inscrições para a Catequese ainda não foram abertas. Guarde este link, confira as turmas e orientações abaixo e retorne no dia da abertura divulgado pela Paróquia!
+      </p>
+    </div>
+
     <!-- AVISO DE INSCRIÇÕES FECHADAS -->
     <div id="portal-closed-banner" class="hidden bg-amber-50 border border-amber-300 rounded-3xl p-6 text-center space-y-3 shadow-xs">
       <div class="text-3xl">⏳</div>
@@ -82,7 +91,7 @@
     <!-- ================================================================== -->
     <section id="wizard-step-1" class="hidden bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
       <div class="space-y-2 border-b border-slate-100 pb-5">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+        <div id="wizard-step-1-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
           🕊️ INSCRIÇÕES ABERTAS — CATEQUESE
         </div>
         <h2 class="text-xl sm:text-2xl font-bold font-heading text-slate-900 leading-snug">
@@ -162,7 +171,7 @@
         </p>
       </div>
 
-      <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div id="wizard-step-1-actions" class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <label class="flex items-center gap-3 cursor-pointer select-none">
           <input type="checkbox" id="f-boas-vindas-acordo" onchange="toggleBoasVindasProceed()" class="w-5 h-5 rounded border-slate-300 text-slate-900 focus:ring-[#d4a94f]">
           <span class="text-sm font-bold text-slate-900">De acordo</span>

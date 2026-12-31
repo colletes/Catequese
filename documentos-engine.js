@@ -624,6 +624,7 @@
   function renderConfigTab(container) {
     const cfg = state.config;
     const etapas = Array.isArray(cfg.etapasConfig) ? cfg.etapasConfig : [];
+    const currentStatus = cfg.statusInscricao || (cfg.aberta === false ? 'encerrada' : 'aberta');
 
     container.innerHTML = `
       <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
@@ -641,8 +642,9 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Status das Inscrições</label>
             <select id="cfg-aberta" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
-              <option value="true" ${cfg.aberta !== false ? 'selected' : ''}>🟢 Abertas para novas inscrições</option>
-              <option value="false" ${cfg.aberta === false ? 'selected' : ''}>🔴 Fechadas (somente atualização de pendentes)</option>
+              <option value="aberta" ${currentStatus === 'aberta' ? 'selected' : ''}>🟢 Abertas para novas inscrições</option>
+              <option value="aguardando_abertura" ${currentStatus === 'aguardando_abertura' ? 'selected' : ''}>🟡 Fechada — Aguardando abertura (link publicado, sem encerrar)</option>
+              <option value="encerrada" ${currentStatus === 'encerrada' ? 'selected' : ''}>🔴 Encerradas (somente atualização de pendentes)</option>
             </select>
           </div>
           <div>
@@ -666,9 +668,15 @@
           <p id="cfg-apps-script-status" class="text-[11px] text-slate-500">Consulte o guia <code>scripts/APPS_SCRIPT_SETUP.md</code> para implantar em 2 minutos.</p>
         </div>
 
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Mensagem exibida quando inscrições estiverem fechadas</label>
-          <input type="text" id="cfg-msg-fechamento" value="${escapeHtml(cfg.mensagemFechamento || '')}" placeholder="Ex: As inscrições para 2027-1 encerraram. Você ainda pode enviar documentos pendentes." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Mensagem enquanto aguarda abertura (link publicado)</label>
+            <input type="text" id="cfg-msg-aguardando" value="${escapeHtml(cfg.mensagemAguardando || '')}" placeholder="Ex: As inscrições abrem em 15/01 às 08h. Guarde este link e confira as turmas abaixo!" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Mensagem exibida quando inscrições estiverem encerradas</label>
+            <input type="text" id="cfg-msg-fechamento" value="${escapeHtml(cfg.mensagemFechamento || '')}" placeholder="Ex: As inscrições para 2027-1 encerraram. Você ainda pode enviar documentos pendentes." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+          </div>
         </div>
 
         <div class="space-y-3 pt-2 border-t border-slate-100">
@@ -843,9 +851,12 @@
   async function saveConfig() {
     if (!canConfigurePortal()) return;
     try {
-      const aberta = (document.getElementById('cfg-aberta') || {}).value === 'true';
+      const rawStatus = (document.getElementById('cfg-aberta') || {}).value || 'aberta';
+      const statusInscricao = rawStatus === 'true' ? 'aberta' : (rawStatus === 'false' ? 'encerrada' : rawStatus);
+      const aberta = statusInscricao === 'aberta';
       const semestreAtivo = ((document.getElementById('cfg-semestre') || {}).value || '2027-1').trim();
       const appsScriptUrl = ((document.getElementById('cfg-apps-script-url') || {}).value || '').trim();
+      const mensagemAguardando = ((document.getElementById('cfg-msg-aguardando') || {}).value || '').trim();
       const mensagemFechamento = ((document.getElementById('cfg-msg-fechamento') || {}).value || '').trim();
 
       // Lê checkboxes e capacidades editadas (por horário ou legado por turma)
@@ -872,23 +883,25 @@
       });
 
       const payload = {
+        statusInscricao,
         aberta,
         semestreAtivo,
         appsScriptUrl,
+        mensagemAguardando,
         mensagemFechamento,
         etapasConfig: state.config.etapasConfig || [],
         updatedAt: new Date().toISOString()
       };
 
+      const prevStatus = state.config.statusInscricao || (state.config.aberta === false ? 'encerrada' : 'aberta');
       await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').set(payload, { merge: true });
-      const wasOpen = state.config.aberta !== false;
       state.config = payload;
 
       if (typeof window.logAuditEvent === 'function') {
-        await window.logAuditEvent('UPDATE_PORTAL_INSCRICOES_CONFIG', 'inscricoes_publicas', { aberta, semestreAtivo });
+        await window.logAuditEvent('UPDATE_PORTAL_INSCRICOES_CONFIG', 'inscricoes_publicas', { statusInscricao, aberta, semestreAtivo });
       }
       alert('✅ Configurações do portal salvas com sucesso!');
-      if (wasOpen && aberta === false) {
+      if (prevStatus === 'aberta' && statusInscricao === 'encerrada') {
         if (confirm('O período de inscrições foi encerrado. Deseja enviar agora o e-mail final com Etapa, Turma, Horário e Sala para os catequizandos alocados?')) {
           await closePeriodAndSendFinalEmails({ skipCloseConfirm: true });
           return;
@@ -1535,9 +1548,11 @@
 
     try {
       // 1. Garante que o portal esteja fechado
-      if (state.config.aberta !== false) {
+      if (state.config.aberta !== false || state.config.statusInscricao !== 'encerrada') {
         state.config.aberta = false;
+        state.config.statusInscricao = 'encerrada';
         await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').set({
+          statusInscricao: 'encerrada',
           aberta: false,
           updatedAt: new Date().toISOString()
         }, { merge: true });
