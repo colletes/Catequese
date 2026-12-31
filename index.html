@@ -15530,7 +15530,8 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
       "isDefault": false,
       "title": "Catequese Paroquial • 2027",
       "subtitle": "Organograma Geral das Etapas, Turmas e Salas de Encontro",
-      "updatedAt": "2026-12-30T21:30:00.000Z",
+      "reorgVersion": 9,
+      "updatedAt": "2026-12-31T00:45:00.000Z",
       "generalCoord": {
             "coord": "Lorena",
             "vice": "Andrés"
@@ -16477,17 +16478,18 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
               }
             }
 
-            // Migração v8 (30/12/2026):
+            // Migração v9 (30/12/2026 21:45 BRT = 2026-12-31T00:45:00.000Z):
             // - Novos nomes IVC 2027 (Etapa 1 - Eucaristia 1 / 2, Eucaristia II, Etapa 2 - Perseverança, Etapa 3 - Crisma Jovem 1, Etapa 4 - Crisma de Adultos)
-            // - Separação em colunas por semestre de início para Crisma Jovem (1º Sem/2026 [T8] vs 2º Sem/2026 [T1, T2, T9])
-            //   e Etapa 4 - Crisma de Adultos (2º Sem/2026 [T2, T3, T4] vs 1º Sem/2027 [T1, T5, T6, T7])
+            // - Separação em colunas por semestre de início sem duplicidade:
+            //   Crisma Jovem (1º Sem/2026 [T8] vs 2º Sem/2026 [T1, T2, T9])
+            //   Etapa 4 - Crisma de Adultos (2º Sem/2026 [T2, T3, T4] vs 1º Sem/2027 [T1, T5, T6, T7])
             // - Metadados de matrícula e capacidade por etapa/turma (22/turma; Eucaristia 2 = 10 totais [5+5]; Adultos T1 = 35, T5-T7 = 22)
-            const MIG_2027_REORG_V8 = '2026-12-30T21:30:00.000Z';
-            if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_REORG_V8)) {
+            const MIG_2027_REORG_V9 = '2026-12-31T00:45:00.000Z';
+            if (parsed['org-2027'] && Array.isArray(parsed['org-2027'].stages) && (!parsed['org-2027'].updatedAt || parsed['org-2027'].updatedAt < MIG_2027_REORG_V9 || parsed['org-2027'].reorgVersion !== 9)) {
               const allExistingTurmasById = new Map();
               parsed['org-2027'].stages.forEach(st => {
                 (st.turmas || []).forEach(t => {
-                  if (t && t.id) allExistingTurmasById.set(t.id, t);
+                  if (t && t.id && !allExistingTurmasById.has(t.id)) allExistingTurmasById.set(t.id, t);
                 });
               });
               const seed27 = SEED_ORGANOGRAMAS['org-2027'];
@@ -16501,14 +16503,15 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
                 clonedSt.turmas = (clonedSt.turmas || []).map(seedT => {
                   const prevT = allExistingTurmasById.get(seedT.id);
                   if (!prevT) return seedT;
-                  const merged = Object.assign({}, prevT, {
+                  return Object.assign({}, prevT, {
                     capacidade: seedT.capacidade !== undefined ? seedT.capacidade : prevT.capacidade
                   });
-                  return merged;
                 });
                 return clonedSt;
               });
-              parsed['org-2027'].updatedAt = MIG_2027_REORG_V8;
+              parsed['org-2027'].reorgVersion = 9;
+              parsed['org-2027'].updatedAt = MIG_2027_REORG_V9;
+              try { localStorage.setItem(STORAGE_KEY_ORGANOGRAMAS, JSON.stringify(parsed)); } catch (e) {}
             }
 
             // Garante ordenação consistente das turmas pelo nome em cada etapa
@@ -17612,8 +17615,10 @@ Santuário Imaculado Coração de Maria — Brasília/DF`;
         if (localOrg && Array.isArray(localOrg.stages)) {
           const cloudTime = cloudOrg.updatedAt ? new Date(cloudOrg.updatedAt).getTime() : 0;
           const localTime = localOrg.updatedAt ? new Date(localOrg.updatedAt).getTime() : 0;
-          if (localTime > cloudTime) {
-            console.log(`Organograma ${orgId} local (${localOrg.updatedAt}) é mais recente que Firestore (${cloudOrg.updatedAt}). Sincronizando com a nuvem...`);
+          const localVersion = Number(localOrg.reorgVersion || 0);
+          const cloudVersion = Number(cloudOrg.reorgVersion || 0);
+          if (localVersion > cloudVersion || localTime > cloudTime) {
+            console.log(`Organograma ${orgId} local (v${localVersion}, ${localOrg.updatedAt}) é mais recente que Firestore (v${cloudVersion}, ${cloudOrg.updatedAt}). Sincronizando com a nuvem...`);
             syncOrganogramaToFirestore(orgId, localOrg);
             return;
           }
