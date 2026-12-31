@@ -122,8 +122,8 @@
   // Merge construtivo automático de novas inscrições públicas para turma_alunos (nunca sobrescreve existentes)
   async function syncUnmergedPortalEnrollmentsToTurmaAlunos() {
     if (!canViewAndManageDocuments() || !window.firebaseDb) return;
-    // 1. Merge construtivo de novas inscrições ativas para turma_alunos
-    const pendingMerge = state.inscricoes.filter(r => r.turmaKey && !r.listaEspera && r.statusGeral !== 'cancelada' && r.mergedIntoTurma !== true);
+    // 1. Merge construtivo de novas inscrições ativas já distribuídas em turma específica para turma_alunos
+    const pendingMerge = state.inscricoes.filter(r => r.turmaKey && !String(r.turmaKey).includes('__HORARIO__') && !r.alocacaoPendente && !r.listaEspera && r.statusGeral !== 'cancelada' && r.mergedIntoTurma !== true);
     for (const rec of pendingMerge) {
       try {
         const ref = window.firebaseDb.collection('turma_alunos').doc(rec.turmaKey);
@@ -171,7 +171,7 @@
     }
 
     // 2. Remove de turma_alunos inscrições que foram canceladas pela família no portal público
-    const cancelledToRemove = state.inscricoes.filter(r => r.turmaKey && r.statusGeral === 'cancelada' && r.mergedIntoTurma === true);
+    const cancelledToRemove = state.inscricoes.filter(r => r.turmaKey && !String(r.turmaKey).includes('__HORARIO__') && r.statusGeral === 'cancelada' && r.mergedIntoTurma === true);
     for (const rec of cancelledToRemove) {
       try {
         const ref = window.firebaseDb.collection('turma_alunos').doc(rec.turmaKey);
@@ -650,8 +650,8 @@
             <input type="text" id="cfg-semestre" value="${escapeHtml(cfg.semestreAtivo || '2027-1')}" placeholder="Ex: 2027-1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Capacidade padrão ao importar</label>
-            <input type="number" id="cfg-cap-padrao" value="25" min="5" max="100" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Capacidade padrão por turma ao importar</label>
+            <input type="number" id="cfg-cap-padrao" value="22" min="5" max="100" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
           </div>
         </div>
 
@@ -673,31 +673,37 @@
 
         <div class="space-y-3 pt-2 border-t border-slate-100">
           <div class="flex items-center justify-between">
-            <h4 class="text-xs font-bold text-slate-800 uppercase">Etapas, Horários e Vagas por Turma (${etapas.length} etapas)</h4>
+            <h4 class="text-xs font-bold text-slate-800 uppercase">Etapas, Horários e Total de Vagas por Horário (${etapas.length} etapas)</h4>
+            <span class="text-[11px] text-slate-500">Vagas totalizadas por horário — distribuição nas turmas feita depois pela Coordenação</span>
           </div>
-          <div id="cfg-etapas-list" class="space-y-3 max-h-80 overflow-y-auto pr-1">
+          <div id="cfg-etapas-list" class="space-y-3 max-h-96 overflow-y-auto pr-1">
             ${etapas.length ? etapas.map((et, idx) => `
-              <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 space-y-2">
+              <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <label class="flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
                     <input type="checkbox" data-etapa-idx="${idx}" class="cfg-etapa-ativa w-4 h-4 rounded" ${et.ativa !== false ? 'checked' : ''}>
                     ${escapeHtml(et.etapa)}
                   </label>
-                  <span class="text-[11px] text-slate-500">${(et.horarios || []).length} horário(s)</span>
+                  <span class="text-[11px] text-slate-500">${(et.horarios || []).length} horário(s) • ${(et.horarios || []).reduce((acc, h) => acc + Number(h.capacidadeTotal || (h.turmas || []).reduce((s, t) => s + Number(t.capacidade || 22), 0)), 0)} vagas totais</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  ${(et.horarios || []).map((h, hIdx) => (h.turmas || []).map((t, tIdx) => `
-                    <div class="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                  ${(et.horarios || []).map((h, hIdx) => {
+                    const turmasList = h.turmas || [];
+                    const totalSlotCap = Number(h.capacidadeTotal || turmasList.reduce((s, t) => s + Number(t.capacidade || 22), 0));
+                    const turmasNames = turmasList.map(t => t.turma).join(', ');
+                    return `
+                    <div class="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-[11px]">
                       <div class="min-w-0">
-                        <div class="font-bold text-slate-800 truncate">${escapeHtml(t.turma)} • ${escapeHtml(h.horario)}</div>
-                        <div class="text-slate-500 truncate">${escapeHtml(t.sala || '')}</div>
+                        <div class="font-bold text-slate-800 truncate">${escapeHtml(h.horario)}</div>
+                        <div class="text-slate-500 truncate">${turmasList.length} turma(s): ${escapeHtml(turmasNames || '—')}</div>
                       </div>
-                      <label class="flex items-center gap-1 shrink-0 font-semibold text-slate-600">
+                      <label class="flex items-center gap-1 shrink-0 font-semibold text-slate-700">
                         Vagas:
-                        <input type="number" min="1" max="150" value="${Number(t.capacidade || 25)}" data-e="${idx}" data-h="${hIdx}" data-t="${tIdx}" class="cfg-turma-cap w-14 rounded-lg border border-slate-300 px-1.5 py-1 text-center text-xs font-bold">
+                        <input type="number" min="0" max="300" value="${totalSlotCap}" data-e="${idx}" data-h="${hIdx}" class="cfg-horario-cap w-16 rounded-lg border border-slate-300 px-1.5 py-1 text-center text-xs font-bold">
                       </label>
                     </div>
-                  `).join('')).join('')}
+                  `;
+                  }).join('')}
                 </div>
               </div>
             `).join('') : '<p class="text-xs text-slate-500">Clique em "Importar Etapas e Turmas do Organograma" acima para carregar automaticamente todas as salas e horários.</p>'}
@@ -717,31 +723,44 @@
   }
 
   async function importStagesFromOrganograma() {
-    const capPadrao = Number((document.getElementById('cfg-cap-padrao') || {}).value || 25);
+    const capPadrao = Number((document.getElementById('cfg-cap-padrao') || {}).value || 22);
+    const semestreAtivo = ((document.getElementById('cfg-semestre') || {}).value || state.config.semestreAtivo || '2027-1').trim();
+    const targetYearMatch = semestreAtivo.match(/(20\d{2})/);
+    const targetOrgId = targetYearMatch ? `org-${targetYearMatch[1]}` : 'org-2027';
     let org = null;
 
-    // 1. Tenta função global getActiveOrganograma() se existir no index.html
+    // 1. Tenta ler o organograma do ano-alvo (ex: org-2027) direto de getOrganogramasData()
     try {
-      if (typeof window.getActiveOrganograma === 'function') {
+      if (typeof window.getOrganogramasData === 'function') {
+        const allOrgs = window.getOrganogramasData();
+        if (allOrgs && allOrgs[targetOrgId] && Array.isArray(allOrgs[targetOrgId].stages)) {
+          org = allOrgs[targetOrgId];
+        }
+      }
+      if ((!org || !Array.isArray(org.stages)) && typeof window.getActiveOrganograma === 'function') {
         org = window.getActiveOrganograma();
       }
     } catch (e) {}
 
-    // 2. Tenta localStorage oficial do Organograma (catequese_organogramas_v12)
+    // 2. Tenta localStorage oficial do Organograma (catequese_organogramas_v12) priorizando targetOrgId
     if (!org || !Array.isArray(org.stages)) {
       try {
         const raw = localStorage.getItem('catequese_organogramas_v12');
         if (raw) {
           const parsed = JSON.parse(raw);
-          const activeId = localStorage.getItem('catequese_active_org_id_v8');
-          if (activeId && activeId !== 'org-2028' && parsed[activeId] && Array.isArray(parsed[activeId].stages)) {
-            org = parsed[activeId];
+          if (parsed[targetOrgId] && Array.isArray(parsed[targetOrgId].stages)) {
+            org = parsed[targetOrgId];
           } else {
-            const keys = Object.keys(parsed).filter(k => k !== 'org-2028').sort().reverse();
-            for (const k of keys) {
-              if (parsed[k] && Array.isArray(parsed[k].stages) && parsed[k].stages.length) {
-                org = parsed[k];
-                break;
+            const activeId = localStorage.getItem('catequese_active_org_id_v8');
+            if (activeId && activeId !== 'org-2028' && parsed[activeId] && Array.isArray(parsed[activeId].stages)) {
+              org = parsed[activeId];
+            } else {
+              const keys = Object.keys(parsed).filter(k => k !== 'org-2028').sort().reverse();
+              for (const k of keys) {
+                if (parsed[k] && Array.isArray(parsed[k].stages) && parsed[k].stages.length) {
+                  org = parsed[k];
+                  break;
+                }
               }
             }
           }
@@ -755,23 +774,17 @@
         const snap = await window.firebaseDb.collection('organograma').get();
         const docs = [];
         snap.forEach(d => docs.push(Object.assign({ id: d.id }, d.data())));
-        // Prioriza 2027 (ignora 2028 oculto), depois 2026, depois qualquer um com stages
-        docs.sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
-        for (const d of docs) {
-          if (d.id === 'org-2028') continue;
-          if (Array.isArray(d.stages) && d.stages.length) {
-            org = d;
-            break;
-          }
-          if (d.organogramas && typeof d.organogramas === 'object') {
-            const ks = Object.keys(d.organogramas).sort().reverse();
-            for (const k of ks) {
-              if (d.organogramas[k] && Array.isArray(d.organogramas[k].stages) && d.organogramas[k].stages.length) {
-                org = d.organogramas[k];
-                break;
-              }
+        const exact = docs.find(d => d.id === targetOrgId && Array.isArray(d.stages) && d.stages.length);
+        if (exact) {
+          org = exact;
+        } else {
+          docs.sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+          for (const d of docs) {
+            if (d.id === 'org-2028') continue;
+            if (Array.isArray(d.stages) && d.stages.length) {
+              org = d;
+              break;
             }
-            if (org) break;
           }
         }
       } catch (e) {}
@@ -782,8 +795,12 @@
       return;
     }
 
-    const stagesConfig = org.stages.map(st => {
+    // Importa apenas etapas que aceitam matrícula (ignora turmas em andamento de 2026 e Eucaristia II)
+    const eligibleStages = org.stages.filter(st => st && st.aceitaMatricula !== false);
+
+    const stagesConfig = eligibleStages.map(st => {
       const horariosMap = new Map();
+      const stageCapDefault = Number(st.capacidadePadrao || capPadrao);
       (st.turmas || []).forEach(t => {
         const hor = String(t.dayTime || 'Horário a definir').trim();
         if (!horariosMap.has(hor)) horariosMap.set(hor, []);
@@ -791,19 +808,36 @@
           turma: t.turma || 'Turma 01',
           sala: t.room || '',
           catequistas: t.catechists || '',
-          capacidade: capPadrao
+          capacidade: Number(t.capacidade || stageCapDefault)
         });
       });
+
+      // Nome limpo no portal (remove sufixo "(1º Sem/2027)" da Etapa 4 - Crisma de Adultos)
+      const portalEtapaName = String(st.name || st.title || 'Etapa')
+        .replace(/\s*\(1º Sem\/2027\)\s*$/i, '')
+        .trim();
+
+      const horarios = Array.from(horariosMap.entries()).map(([horario, turmas]) => {
+        let capacidadeTotal;
+        if (st.vagasPorHorario && st.vagasPorHorario[horario] !== undefined) {
+          capacidadeTotal = Number(st.vagasPorHorario[horario]);
+        } else {
+          capacidadeTotal = turmas.reduce((sum, t) => sum + Number(t.capacidade || stageCapDefault), 0);
+        }
+        return { horario, capacidadeTotal, turmas };
+      });
+
       return {
-        etapa: st.name || st.title || 'Etapa',
+        etapa: portalEtapaName,
         ativa: true,
-        horarios: Array.from(horariosMap.entries()).map(([horario, turmas]) => ({ horario, turmas }))
+        alocacaoPorHorario: true,
+        horarios
       };
     });
 
     state.config.etapasConfig = stagesConfig;
     renderMainView();
-    alert(`✅ ${stagesConfig.length} etapas importadas do Organograma (${org.name || org.title || 'ativo'})! Revise as vagas e clique em "Salvar Configurações do Portal".`);
+    alert(`✅ ${stagesConfig.length} etapas com matrícula aberta importadas do Organograma (${org.name || org.title || targetOrgId})! Revise o total de vagas por horário e clique em "Salvar Configurações do Portal".`);
   }
 
   async function saveConfig() {
@@ -814,16 +848,24 @@
       const appsScriptUrl = ((document.getElementById('cfg-apps-script-url') || {}).value || '').trim();
       const mensagemFechamento = ((document.getElementById('cfg-msg-fechamento') || {}).value || '').trim();
 
-      // Lê checkboxes e capacidades editadas
+      // Lê checkboxes e capacidades editadas (por horário ou legado por turma)
       document.querySelectorAll('.cfg-etapa-ativa').forEach(cb => {
         const idx = Number(cb.getAttribute('data-etapa-idx'));
         if (state.config.etapasConfig[idx]) state.config.etapasConfig[idx].ativa = cb.checked;
+      });
+      document.querySelectorAll('.cfg-horario-cap').forEach(inp => {
+        const e = Number(inp.getAttribute('data-e'));
+        const h = Number(inp.getAttribute('data-h'));
+        const val = Math.max(0, Number(inp.value || 0));
+        if (state.config.etapasConfig[e] && state.config.etapasConfig[e].horarios[h]) {
+          state.config.etapasConfig[e].horarios[h].capacidadeTotal = val;
+        }
       });
       document.querySelectorAll('.cfg-turma-cap').forEach(inp => {
         const e = Number(inp.getAttribute('data-e'));
         const h = Number(inp.getAttribute('data-h'));
         const t = Number(inp.getAttribute('data-t'));
-        const val = Math.max(1, Number(inp.value || 25));
+        const val = Math.max(1, Number(inp.value || 22));
         if (state.config.etapasConfig[e] && state.config.etapasConfig[e].horarios[h] && state.config.etapasConfig[e].horarios[h].turmas[t]) {
           state.config.etapasConfig[e].horarios[h].turmas[t].capacidade = val;
         }
@@ -1442,17 +1484,19 @@
         });
 
         // 5. Remove apenas este aluno de turma_alunos (preserva todos os demais alunos!)
-        const turmaRef = window.firebaseDb.collection('turma_alunos').doc(row.turmaKey);
-        await window.firebaseDb.runTransaction(async tx => {
-          const tSnap = await tx.get(turmaRef);
-          if (!tSnap.exists) return;
-          const tData = tSnap.data() || {};
-          const alunos = Array.isArray(tData.alunos) ? tData.alunos : [];
-          const filteredAlunos = alunos.filter(a => a.inscricaoId !== row.id && a.id !== row.id);
-          if (filteredAlunos.length !== alunos.length) {
-            tx.set(turmaRef, { alunos: filteredAlunos, updatedAt: nowIso }, { merge: true });
-          }
-        });
+        if (!String(row.turmaKey).includes('__HORARIO__')) {
+          const turmaRef = window.firebaseDb.collection('turma_alunos').doc(row.turmaKey);
+          await window.firebaseDb.runTransaction(async tx => {
+            const tSnap = await tx.get(turmaRef);
+            if (!tSnap.exists) return;
+            const tData = tSnap.data() || {};
+            const alunos = Array.isArray(tData.alunos) ? tData.alunos : [];
+            const filteredAlunos = alunos.filter(a => a.inscricaoId !== row.id && a.id !== row.id);
+            if (filteredAlunos.length !== alunos.length) {
+              tx.set(turmaRef, { alunos: filteredAlunos, updatedAt: nowIso }, { merge: true });
+            }
+          });
+        }
       }
 
       row.statusGeral = 'cancelada';

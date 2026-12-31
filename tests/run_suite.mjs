@@ -602,15 +602,14 @@ async function main() {
     const r6 = inscSandbox.classifyIvcStage('2020-08-01', 'Não', ref);
     assert.equal(r6.eligible, false);
 
-    // 7–8 anos -> Etapa 1 - Ano A
+    // 7–10 anos sem 1ª Eucaristia -> Etapa 1 - Eucaristia 1
     const r7 = inscSandbox.classifyIvcStage('2019-05-10', 'Não', ref);
     assert.equal(r7.eligible, true);
     assert.equal(r7.canonicalKey, 'etapa1_ano_a');
 
-    // 9–10 anos sem 1ª Eucaristia -> Etapa 1 - Ano B (nunca Eucaristia II!)
     const r10 = inscSandbox.classifyIvcStage('2016-05-10', 'Não', ref);
     assert.equal(r10.eligible, true);
-    assert.equal(r10.canonicalKey, 'etapa1_ano_b');
+    assert.equal(r10.canonicalKey, 'etapa1_ano_a');
 
     // 11–12 anos sem 1ª Eucaristia -> Etapa 1 - Ano B (turma dedicada 11-12)
     const r12sem = inscSandbox.classifyIvcStage('2014-06-10', 'Não', ref);
@@ -832,7 +831,7 @@ async function main() {
   const cpf3 = generateValidCpf(2003);
   const cpfResp = generateValidCpf(3001);
 
-  await test('Distribui 4 alunos equilibradamente entre Turma 01 e Turma 02 e coloca o 5º em Lista de Espera', async () => {
+  await test('Reserva 4 vagas totalizadas por horário (A definir pela Coordenação) e coloca o 5º em Lista de Espera', async () => {
     // Aluno 1 (com CPF + 1 arquivo PDF anexado)
     const r1 = await submitEnrollment({
       nome: 'Maria Clara Teste',
@@ -866,16 +865,17 @@ async function main() {
     const r4 = await submitEnrollment({ nome: 'Beatriz Alves Teste', cpf: cpf2, email: 'familia4@exemplo.com' });
     assert.equal(r4.successVisible, true);
 
-    // Aluno 5 -> ambas turmas lotadas (2 + 2 = 4), deve ir para Lista de Espera!
+    // Aluno 5 -> horário lotado (2 + 2 = 4), deve ir para Lista de Espera!
     const r5 = await submitEnrollment({ nome: 'Rafael Costa Teste', cpf: cpf3, email: 'familia5@exemplo.com' });
     assert.equal(r5.successVisible, true);
 
     const allInsc = Array.from(fsMock.collections.get('inscricoes_publicas').values());
     assert.equal(allInsc.length, 5);
-    assert.equal(allInsc[0].turma, 'Turma 01');
-    assert.equal(allInsc[1].turma, 'Turma 02');
-    assert.equal(allInsc[2].turma, 'Turma 01');
-    assert.equal(allInsc[3].turma, 'Turma 02');
+    assert.equal(allInsc[0].turma, 'A definir pela Coordenação');
+    assert.equal(allInsc[1].turma, 'A definir pela Coordenação');
+    assert.equal(allInsc[2].turma, 'A definir pela Coordenação');
+    assert.equal(allInsc[3].turma, 'A definir pela Coordenação');
+    assert.equal(allInsc[0].alocacaoPendente, true);
     assert.equal(allInsc[4].listaEspera, true);
     assert.equal(allInsc[4].turma, 'Lista de Espera');
   });
@@ -1068,9 +1068,9 @@ async function main() {
     };
     await engineSandbox.window.DocsEngine.init();
 
-    // Verifica se merge construtivo colocou Maria em turma_alunos sem apagar outros
-    const t1Alunos = fsMock.collections.get('turma_alunos').get(maria.turmaKey).alunos;
-    assert.ok(t1Alunos.some(a => a.inscricaoId === maria.id), 'Merge construtivo deve incluir Maria em turma_alunos');
+    // Verifica que inscrição por horário fica com alocacaoPendente e reserva em inscricoes_vagas
+    const vagasAntesCancel = fsMock.collections.get('inscricoes_vagas').get(maria.turmaKey).ocupadas;
+    assert.equal(maria.alocacaoPendente, true, 'Inscrição por horário deve aguardar distribuição da Coordenação');
 
     // Solicita reenvio -> deve atualizar status e disparar e-mail
     const mailsBefore = gs.emailsSent.length;
@@ -1078,11 +1078,11 @@ async function main() {
     assert.equal(fsMock.collections.get('inscricoes_publicas').get(maria.id).documentos.identificacao.status, 'reenvio_solicitado');
     assert.equal(gs.emailsSent.length, mailsBefore + 1);
 
-    // Cancela inscrição de Maria pela Secretaria -> remove de turma_alunos, libera vaga e registra auditoria
+    // Cancela inscrição de Maria pela Secretaria -> libera vaga no horário e registra auditoria
     await engineSandbox.window.DocsEngine.cancelInscricao(maria.id);
     assert.equal(fsMock.collections.get('inscricoes_publicas').get(maria.id).statusGeral, 'cancelada');
-    const t1AlunosAfter = fsMock.collections.get('turma_alunos').get(maria.turmaKey).alunos;
-    assert.equal(t1AlunosAfter.some(a => a.inscricaoId === maria.id), false, 'Maria deve ser removida de turma_alunos ao cancelar');
+    const vagasDepoisCancel = fsMock.collections.get('inscricoes_vagas').get(maria.turmaKey).ocupadas;
+    assert.equal(vagasDepoisCancel, vagasAntesCancel - 1, 'Cancelamento deve liberar vaga do horário em inscricoes_vagas');
     assert.ok(auditEvents.some(e => e.action === 'CANCEL_INSCRICAO'), 'Cancelamento deve ser registrado em audit_logs');
 
     // Promove Rafael (que estava em Lista de Espera) para a turma com vaga liberada + envia e-mail!
@@ -1127,12 +1127,28 @@ async function main() {
   // ==========================================================================
   suite('7. Verificações Estruturais (RICA 2027, 2028 oculto, Sem WebP, Firestore Rules)');
 
-  await test('index.html contém a estrutura de etapas em org-2027 e oculta org-2028', () => {
+  await test('index.html contém a estrutura de 9 colunas em org-2027, sem sábado à tarde em inscricao.js, e oculta org-2028', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    for (const id of ['pre', 'euc1', 'euc2', 'persev', 'cj', 'ca']) {
+    for (const id of ['pre', 'euc1', 'euc2', 'persev', 'etapa3-jovens', 'cj-s1-2026', 'cj', 'ca-s2-2026', 'ca']) {
       assert.ok(html.includes(`"id": "${id}"`), `Etapa com id "${id}" não encontrada em index.html`);
     }
+    for (const label of [
+      'Etapa 1 - Eucaristia 1',
+      'Etapa 1 - Eucaristia 2',
+      'Etapa 2 - Perseverança',
+      'Etapa 3 - Crisma Jovem 1',
+      'Crisma Jovem (1º Sem/2026)',
+      'Crisma Jovem (2º Sem/2026)',
+      'Etapa 4 - Crisma de Adultos (2º Sem/2026)',
+      'Etapa 4 - Crisma de Adultos (1º Sem/2027)'
+    ]) {
+      assert.ok(html.includes(`"name": "${label}"`), `Nome "${label}" não encontrado em index.html`);
+    }
     assert.ok(html.includes("const HIDDEN_ORGANOGRAMA_IDS = ['org-2028'];"), 'org-2028 deve estar oculto');
+
+    const fallback = inscSandbox.getDefaultEtapasFallback();
+    const allHorarios = fallback.flatMap(e => (e.horarios || []).map(h => h.horario));
+    assert.equal(allHorarios.some(h => /15:00|15:30/i.test(h)), false, 'Não deve haver nenhum horário de sábado à tarde');
   });
 
   await test('firestore.rules protege novas coleções, bloqueia list público (LGPD) e permite liberação de trava no cancelamento', () => {

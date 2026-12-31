@@ -146,6 +146,14 @@ async function loadPortalConfiguration() {
     }
     if (!Array.isArray(portalConfig.etapasConfig) || portalConfig.etapasConfig.length === 0) {
       portalConfig.etapasConfig = getDefaultEtapasFallback();
+    } else {
+      // Remove qualquer horário de sábado à tarde (não existem turmas sábado à tarde em 2027)
+      portalConfig.etapasConfig = portalConfig.etapasConfig.map(st => Object.assign({}, st, {
+        horarios: (st.horarios || []).filter(h => {
+          const txt = String(h && h.horario || '').toLowerCase();
+          return !(txt.includes('sáb') && (txt.includes('15:00') || txt.includes('15:30') || txt.includes('15h')));
+        })
+      }));
     }
 
     // Carrega contagem de vagas por turma (resumo público sem PII)
@@ -184,54 +192,109 @@ async function loadPortalConfiguration() {
 function getDefaultEtapasFallback() {
   return [
     {
-      etapa: 'Etapa 1 - Ano A',
+      etapa: 'Etapa 1 - Eucaristia 1',
       ativa: true,
+      alocacaoPorHorario: true,
       horarios: [
-        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Santa Teresa (Sala 16)', capacidade: 25 }] }
+        {
+          horario: 'Sábado: 08:30 às 10:00',
+          capacidadeTotal: 44,
+          turmas: [
+            { turma: 'Turma 01', sala: 'Sala São Mateus (Sala 11 - Salão Par.)', capacidade: 22 },
+            { turma: 'Turma 02', sala: 'Sala São Lucas (Sala 13 - Salão Par.)', capacidade: 22 }
+          ]
+        },
+        {
+          horario: 'Sábado: 10:30 às 12:00',
+          capacidadeTotal: 66,
+          turmas: [
+            { turma: 'Turma 03', sala: 'Sala São Mateus (Sala 11 - Salão Par.)', capacidade: 22 },
+            { turma: 'Turma 04', sala: 'Sala São Lucas (Sala 13 - Salão Par.)', capacidade: 22 },
+            { turma: 'Turma 05', sala: 'Sala São Marcos (Sala 12 - Salão Par.)', capacidade: 22 }
+          ]
+        }
       ]
     },
     {
-      etapa: 'Etapa 1 - Ano B',
+      etapa: 'Etapa 1 - Eucaristia 2',
       ativa: true,
+      alocacaoPorHorario: true,
       horarios: [
-        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala Protomártires (Sala 01)', capacidade: 25 }] }
+        {
+          horario: 'Sábado: 08:30 às 10:00',
+          capacidadeTotal: 5,
+          turmas: [
+            { turma: 'Turma 01', sala: 'Sala Santo André (Sala 15 - Salão Par.)', capacidade: 3 },
+            { turma: 'Turma 03', sala: 'Sala Santa Teresa (Sala 16 - Salão Par.)', capacidade: 2 }
+          ]
+        },
+        {
+          horario: 'Sábado: 10:30 às 12:00',
+          capacidadeTotal: 5,
+          turmas: [
+            { turma: 'Turma 02', sala: 'Sala Santo André (Sala 15 - Salão Par.)', capacidade: 5 }
+          ]
+        }
       ]
     },
     {
-      etapa: 'Eucaristia II',
+      etapa: 'Etapa 2 - Perseverança',
       ativa: true,
+      alocacaoPorHorario: true,
       horarios: [
-        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São Mateus (Sala 11)', capacidade: 25 }] }
+        {
+          horario: 'Sábado: 08:30 às 10:00',
+          capacidadeTotal: 22,
+          turmas: [{ turma: 'Turma 01', sala: 'Sala Carlo Acutis (Sala 08 - Centro Cat.)', capacidade: 22 }]
+        },
+        {
+          horario: 'Sábado: 10:30 às 12:00',
+          capacidadeTotal: 22,
+          turmas: [{ turma: 'Turma 02', sala: 'Sala Carlo Acutis (Sala 08 - Centro Cat.)', capacidade: 22 }]
+        }
       ]
     },
     {
-      etapa: 'Etapa 2 - Ano A',
+      etapa: 'Etapa 3 - Crisma Jovem 1',
       ativa: true,
+      alocacaoPorHorario: true,
       horarios: [
-        { horario: 'Sábado: 08:30 às 10:00', turmas: [{ turma: 'Turma 01', sala: 'Sala São João Bosco (Sala 17)', capacidade: 25 }] }
+        {
+          horario: 'Sábado: 08:30 às 10:00',
+          capacidadeTotal: 22,
+          turmas: [{ turma: 'Turma 03', sala: 'Sala São Miguel (Sala 06 - Centro Cat.)', capacidade: 22 }]
+        },
+        {
+          horario: 'Segunda: 20:00 às 21:30',
+          capacidadeTotal: 88,
+          turmas: [
+            { turma: 'Turma 04', sala: 'Sala São Rafael (Sala 07 - Centro Cat.)', capacidade: 22 },
+            { turma: 'Turma 05', sala: 'Sala São Lucas (Sala 13 - Salão Par.)', capacidade: 22 },
+            { turma: 'Turma 06', sala: 'Sala Santa Jacinta (Sala 05 - Centro Cat.)', capacidade: 22 },
+            { turma: 'Turma 07', sala: 'Sala São Mateus (Sala 11 - Salão Par.)', capacidade: 22 }
+          ]
+        }
       ]
     },
     {
-      etapa: 'Etapa 3 - Ano A (Jovens)',
+      etapa: 'Etapa 4 - Crisma de Adultos',
       ativa: true,
+      alocacaoPorHorario: true,
       horarios: [
-        { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 01', sala: 'Sala São Rafael (Sala 07)', capacidade: 25 }] }
-      ]
-    },
-    {
-      etapa: 'Crisma Jovem',
-      ativa: true,
-      horarios: [
-        { horario: 'Sábado: 15:00 às 16:30', turmas: [{ turma: 'Turma 02', sala: 'Centro Catequético', capacidade: 25 }] }
-      ]
-    },
-    {
-      etapa: 'Crisma Adultos',
-      ativa: true,
-      horarios: [
-        { horario: 'Sábado: 08:30 às 10:15', turmas: [{ turma: 'Turma 01', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] },
-        { horario: 'Sábado: 10:30 às 12:00', turmas: [{ turma: 'Turma 02', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] },
-        { horario: 'Segunda: 20:00 às 22:00', turmas: [{ turma: 'Turma 03', sala: 'Auditório (Centro Catequético)', capacidade: 35 }] }
+        {
+          horario: 'Sábado: 08:30 às 10:15',
+          capacidadeTotal: 35,
+          turmas: [{ turma: 'Turma 01', sala: 'Auditório (Centro Catequético)', capacidade: 35 }]
+        },
+        {
+          horario: 'Segunda: 20:00 às 22:00',
+          capacidadeTotal: 66,
+          turmas: [
+            { turma: 'Turma 05', sala: 'Sala Anjo da Guarda (Sala 02 - Centro Cat.)', capacidade: 22 },
+            { turma: 'Turma 06', sala: 'Sala São Francisco Marto (Sala 03 - Centro Cat.)', capacidade: 22 },
+            { turma: 'Turma 07', sala: 'Sala São Gabriel (Sala 04 - Centro Cat.)', capacidade: 22 }
+          ]
+        }
       ]
     }
   ];
@@ -435,24 +498,26 @@ function resolveConfiguredStageName(canonicalKey) {
 
   switch (canonicalKey) {
     case 'etapa1_ano_a':
-      return findMatch(s => (s.includes('etapa 1') && s.includes('ano a')) || s.includes('pré'), 'Etapa 1 - Ano A');
+      return findMatch(s => s === 'etapa 1 - eucaristia 1' || s === 'eucaristia 1' || s === 'eucaristia i' || (s.includes('etapa 1') && (s.includes('eucaristia 1') || s.includes('ano a'))) || s.includes('pré'), 'Etapa 1 - Eucaristia 1');
     case 'etapa1_ano_b':
-      return findMatch(s => (s.includes('etapa 1') && s.includes('ano b')) || s === 'eucaristia i' || s === 'eucaristia 1', 'Etapa 1 - Ano B');
+      return findMatch(s => s === 'etapa 1 - eucaristia 2' || s === 'eucaristia 2' || s === 'eucaristia ii' || (s.includes('etapa 1') && (s.includes('eucaristia 2') || s.includes('ano b'))), 'Etapa 1 - Eucaristia 2');
+    case 'etapa1_ano_c':
+      return findMatch(s => s === 'eucaristia 3' || s === 'eucaristia iii' || (s.includes('etapa 1') && (s.includes('eucaristia 3') || s.includes('ano c'))), 'Eucaristia II');
     case 'perseveranca':
-      return findMatch(s => s.includes('perseveran') || s.includes('etapa 2'), 'Perseverança');
+      return findMatch(s => s.includes('perseveran') || s.includes('etapa 2'), 'Etapa 2 - Perseverança');
     case 'crisma_ano1':
-      return findMatch(s => (s.includes('etapa 3') && s.includes('ano a')) || s.includes('crisma jovem ano 1'), 'Etapa 3 - Ano A (Jovens)');
+      return findMatch(s => s === 'etapa 3 - crisma jovem 1' || (s.includes('etapa 3') && (s.includes('crisma jovem 1') || s.includes('ano a'))) || s.includes('crisma jovem (ano 1)') || s.includes('crisma jovem ano 1'), 'Etapa 3 - Crisma Jovem 1');
     case 'crisma_ano2':
       return findMatch(s => (s.includes('etapa 3') && s.includes('ano b')) || s === 'crisma jovem', 'Crisma Jovem');
     case 'adultos':
-      return findMatch(s => s.includes('adulto'), 'Crisma Adultos');
+      return findMatch(s => s.includes('adulto') || s.includes('etapa 4'), 'Etapa 4 - Crisma de Adultos');
     default:
-      return activeStages[0] ? activeStages[0].etapa : 'Etapa 1 - Ano A';
+      return activeStages[0] ? activeStages[0].etapa : 'Etapa 1 - Eucaristia 1';
   }
 }
 
-// Classificação automática da Etapa IVC conforme De-Para Definitivo (Proposta 2) — 100% por Idade + 1ª Eucaristia
-// Regra de ouro: NUNCA aloca diretamente em Eucaristia II (mínimo de 2 anos para menores receberem sacramento)
+// Classificação automática da etapa por idade + 1ª Eucaristia
+// Regra de ouro: novos catequizandos de 7 a 10 anos entram sempre na Eucaristia 1; 11–12 anos seguem para Eucaristia 2 com avaliação da coordenação (nunca direto em Eucaristia 3)
 function classifyIvcStage(nascimentoStr, primeiraEucaristia, refDateArg) {
   const parts = String(nascimentoStr || '').split('-').map(Number);
   if (parts.length !== 3 || parts.some(isNaN)) {
@@ -540,11 +605,11 @@ function classifyIvcStage(nascimentoStr, primeiraEucaristia, refDateArg) {
       eligible: true,
       etapa,
       canonicalKey: 'etapa1_ano_b',
-      reason: `Catequizando de ${age} anos sem 1ª Eucaristia: direcionado para ${etapa} (turma dedicada 11–12 anos — 1º de 2 anos obrigatórios para receber sacramentos).`
+      reason: `Catequizando de ${age} anos sem 1ª Eucaristia: direcionado para ${etapa} (faixa 8–11 anos; casos de 11–12 anos iniciantes devem ser validados pela coordenação).`
     };
   }
 
-  // 5. 7 a 10 anos (nunca entra direto na Eucaristia II!)
+  // 5. 7 a 10 anos (novos catequizandos entram sempre na Eucaristia 1!)
   if (temEucaristia) {
     const etapa = resolveConfiguredStageName('perseveranca');
     return {
@@ -555,23 +620,13 @@ function classifyIvcStage(nascimentoStr, primeiraEucaristia, refDateArg) {
     };
   }
 
-  if (age >= 9) {
-    const etapa = resolveConfiguredStageName('etapa1_ano_b');
-    return {
-      eligible: true,
-      etapa,
-      canonicalKey: 'etapa1_ano_b',
-      reason: `Catequizando de ${age} anos (9–10 anos) iniciando a preparação para 1ª Eucaristia: direcionado para ${etapa} (1º de 2 anos; não há ingresso direto em Eucaristia II).`
-    };
-  }
-
-  // 7 a 8 anos -> Etapa 1 - Ano A
+  // 7 a 10 anos -> Eucaristia 1
   const etapa = resolveConfiguredStageName('etapa1_ano_a');
   return {
     eligible: true,
     etapa,
     canonicalKey: 'etapa1_ano_a',
-    reason: `Criança de ${age} anos (7–8 anos): direcionada automaticamente para ${etapa}.`
+    reason: `Criança de ${age} anos (faixa 7–10 anos): direcionada automaticamente para ${etapa}.`
   };
 }
 
@@ -752,44 +807,35 @@ function onHorarioChange() {
 
   if (alloc.listaEspera) {
     preview.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
-    preview.innerHTML = `⏳ <strong>Turmas lotadas neste horário:</strong> ao concluir, o catequizando entrará automaticamente na <strong>Lista de Espera</strong> de <strong>${escapeHtml(etapaName)} (${escapeHtml(horarioName)})</strong>, ou você pode escolher outro horário acima.`;
+    preview.innerHTML = `⏳ <strong>Vagas esgotadas neste horário:</strong> ao concluir, o catequizando entrará automaticamente na <strong>Lista de Espera</strong> de <strong>${escapeHtml(etapaName)} (${escapeHtml(horarioName)})</strong>, ou você pode escolher outro horário acima.`;
   } else {
     preview.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
-    preview.innerHTML = `✅ <strong>Vaga disponível!</strong> Alocação automática prevista: <strong>${escapeHtml(alloc.turma)}</strong> • ${escapeHtml(alloc.sala || 'Sala definida pela Coordenação')} (${alloc.vagasRestantesNoHorario} vagas livres neste horário).`;
+    preview.innerHTML = `✅ <strong>Vaga disponível!</strong> Restam <strong>${alloc.vagasRestantesNoHorario} vaga(s)</strong> neste horário. A distribuição na turma e sala será feita posteriormente pela Coordenação.`;
   }
+}
+
+function buildHorarioVagaKey(etapaName, horarioName) {
+  const safeEtapa = String(etapaName || '').replace(/\//g, '-').trim();
+  const safeHor = String(horarioName || '').replace(/\//g, '-').trim();
+  return `${safeEtapa}__HORARIO__${safeHor}`;
+}
+
+function getHorarioTotalCapacity(slot) {
+  if (!slot) return 0;
+  if (slot.capacidadeTotal !== undefined && slot.capacidadeTotal !== null && !isNaN(Number(slot.capacidadeTotal))) {
+    return Math.max(0, Number(slot.capacidadeTotal));
+  }
+  const turmas = slot.turmas || [];
+  return turmas.reduce((sum, t) => sum + Number(t.capacidade || 22), 0);
 }
 
 function computeBalancedAllocation(etapaName, horarioName) {
   const stageObj = (portalConfig.etapasConfig || []).find(e => e.etapa === etapaName);
   const slot = stageObj && (stageObj.horarios || []).find(h => h.horario === horarioName);
-  const turmas = (slot && slot.turmas) || [];
-
-  let best = null;
-  let totalFree = 0;
-
-  turmas.forEach(t => {
-    const cap = Number(t.capacidade || 25);
-    const key = `${etapaName}__${t.turma}`;
-    const occ = Number(turmaCountsMap[key] || 0);
-    const free = Math.max(0, cap - occ);
-    totalFree += free;
-    if (free > 0) {
-      if (!best || occ < best.ocupadas) {
-        best = {
-          turma: t.turma,
-          sala: t.sala || '',
-          catequistas: t.catequistas || '',
-          capacidade: cap,
-          ocupadas: occ,
-          turmaKey: key
-        };
-      }
-    }
-  });
-
-  if (!best) {
+  if (!slot) {
     return {
       listaEspera: true,
+      alocacaoPendente: false,
       turma: 'Lista de Espera',
       sala: 'Aguardando vaga',
       turmaKey: '',
@@ -797,62 +843,92 @@ function computeBalancedAllocation(etapaName, horarioName) {
     };
   }
 
-  return Object.assign({ listaEspera: false, vagasRestantesNoHorario: totalFree }, best);
+  const totalCap = getHorarioTotalCapacity(slot);
+  const horarioKey = buildHorarioVagaKey(etapaName, horarioName);
+  const horarioOcc = Number(turmaCountsMap[horarioKey] || 0);
+  const legacyTurmasOcc = (slot.turmas || []).reduce((sum, t) => {
+    const legacyKey = `${etapaName}__${t.turma}`;
+    return sum + Number(turmaCountsMap[legacyKey] || 0);
+  }, 0);
+  const totalOcc = horarioOcc + legacyTurmasOcc;
+  const totalFree = Math.max(0, totalCap - totalOcc);
+
+  if (totalFree <= 0) {
+    return {
+      listaEspera: true,
+      alocacaoPendente: false,
+      turma: 'Lista de Espera',
+      sala: 'Aguardando vaga',
+      turmaKey: '',
+      vagasRestantesNoHorario: 0
+    };
+  }
+
+  return {
+    listaEspera: false,
+    alocacaoPendente: true,
+    turma: 'A definir pela Coordenação',
+    sala: 'A definir',
+    catequistas: '',
+    capacidade: totalCap,
+    ocupadas: totalOcc,
+    turmaKey: horarioKey,
+    vagasRestantesNoHorario: totalFree
+  };
 }
 
-// Reserva atômica de vaga via transação Firestore (evita race condition na última vaga)
+// Reserva atômica de vaga por horário via transação Firestore (totalizado por horário; distribuição em turmas feita depois pela Coordenação)
 async function reserveBalancedSlotTransaction(etapaName, horarioName) {
   const stageObj = (portalConfig.etapasConfig || []).find(e => e.etapa === etapaName);
   const slot = stageObj && (stageObj.horarios || []).find(h => h.horario === horarioName);
-  const turmas = (slot && slot.turmas) || [];
-  if (!turmas.length) {
-    return { listaEspera: true, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
+  if (!slot) {
+    return { listaEspera: true, alocacaoPendente: false, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
   }
 
+  const totalCap = getHorarioTotalCapacity(slot);
+  const horarioKey = buildHorarioVagaKey(etapaName, horarioName);
+  const turmas = slot.turmas || [];
+
   return await publicDb.runTransaction(async tx => {
-    let best = null;
+    const horarioRef = publicDb.collection('inscricoes_vagas').doc(horarioKey);
+    const horarioSnap = await tx.get(horarioRef);
+    const horarioOcc = horarioSnap.exists ? Number((horarioSnap.data() || {}).ocupadas || 0) : 0;
+
+    let legacyOcc = 0;
     for (const t of turmas) {
-      const cap = Number(t.capacidade || 25);
-      const key = `${etapaName}__${t.turma}`;
-      const ref = publicDb.collection('inscricoes_vagas').doc(key);
-      const snap = await tx.get(ref);
-      const occ = snap.exists ? Number((snap.data() || {}).ocupadas || 0) : 0;
-      if (occ < cap) {
-        if (!best || occ < best.ocupadas) {
-          best = {
-            turma: t.turma,
-            sala: t.sala || '',
-            catequistas: t.catequistas || '',
-            capacidade: cap,
-            ocupadas: occ,
-            turmaKey: key,
-            ref
-          };
-        }
+      const legacyKey = `${etapaName}__${t.turma}`;
+      const legacyRef = publicDb.collection('inscricoes_vagas').doc(legacyKey);
+      const legacySnap = await tx.get(legacyRef);
+      if (legacySnap.exists) {
+        legacyOcc += Number((legacySnap.data() || {}).ocupadas || 0);
       }
     }
 
-    if (!best) {
-      return { listaEspera: true, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
+    const totalOcc = horarioOcc + legacyOcc;
+    if (totalOcc >= totalCap) {
+      return { listaEspera: true, alocacaoPendente: false, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
     }
 
-    tx.set(best.ref, {
+    tx.set(horarioRef, {
       etapa: etapaName,
-      turma: best.turma,
-      ocupadas: best.ocupadas + 1,
+      horario: horarioName,
+      turma: 'Por Horário (Coordenação)',
+      ocupadas: horarioOcc + 1,
+      capacidadeTotal: totalCap,
       updatedAt: new Date().toISOString()
     }, { merge: true });
 
-    turmaCountsMap[best.turmaKey] = best.ocupadas + 1;
+    turmaCountsMap[horarioKey] = horarioOcc + 1;
 
     return {
       listaEspera: false,
-      turma: best.turma,
-      sala: best.sala,
-      catequistas: best.catequistas,
-      capacidade: best.capacidade,
-      ocupadas: best.ocupadas + 1,
-      turmaKey: best.turmaKey
+      alocacaoPendente: true,
+      turma: 'A definir pela Coordenação',
+      sala: 'A definir',
+      catequistas: '',
+      capacidade: totalCap,
+      ocupadas: totalOcc + 1,
+      turmaKey: horarioKey
     };
   });
 }
@@ -901,9 +977,19 @@ function validateAgeForEtapa(etapa, nascimentoStr, refDateArg) {
     return { valid: true, blocking: false, message: '' };
   }
 
-  if (etapaLower.includes('etapa 1') && etapaLower.includes('ano a')) {
-    if (age < 6) return { valid: false, blocking: true, message: `Etapa 1 • Ano A é destinada a crianças a partir de 7 anos (idade atual: ${age} anos).` };
-    if (age > 9) return { valid: true, blocking: false, message: `ℹ️ Atenção: Etapa 1 • Ano A costuma acolher crianças de 7–8 anos (idade informada: ${age} anos).` };
+  if (etapaLower === 'etapa 1 - eucaristia 1' || etapaLower === 'eucaristia 1' || etapaLower === 'eucaristia i' || (etapaLower.includes('etapa 1') && (etapaLower.includes('eucaristia 1') || etapaLower.includes('ano a')))) {
+    if (age < 7) return { valid: false, blocking: true, message: `Etapa 1 - Eucaristia 1 é destinada a crianças de 7 a 10 anos (idade atual: ${age} anos).` };
+    if (age > 10) return { valid: true, blocking: false, message: `ℹ️ Atenção: Etapa 1 - Eucaristia 1 atende crianças de 7 a 10 anos (idade informada: ${age} anos). Validar com a coordenação.` };
+  }
+
+  if (etapaLower === 'etapa 1 - eucaristia 2' || etapaLower === 'eucaristia 2' || etapaLower === 'eucaristia ii' || (etapaLower.includes('etapa 1') && (etapaLower.includes('eucaristia 2') || etapaLower.includes('ano b')))) {
+    if (age < 8) return { valid: false, blocking: true, message: `Etapa 1 - Eucaristia 2 é destinada a crianças de 8 a 11 anos (idade atual: ${age} anos).` };
+    if (age > 11) return { valid: true, blocking: false, message: `ℹ️ Atenção: Etapa 1 - Eucaristia 2 atende crianças de 8 a 11 anos (idade informada: ${age} anos). Validar com a coordenação.` };
+  }
+
+  if (etapaLower === 'etapa 1 - eucaristia 3' || etapaLower === 'eucaristia 3' || etapaLower === 'eucaristia iii' || (etapaLower.includes('etapa 1') && (etapaLower.includes('eucaristia 3') || etapaLower.includes('ano c')))) {
+    if (age < 9) return { valid: false, blocking: true, message: `Eucaristia 3 é destinada a crianças de 9 a 12 anos (idade atual: ${age} anos).` };
+    if (age > 12) return { valid: true, blocking: false, message: `ℹ️ Atenção: Eucaristia 3 atende crianças de 9 a 12 anos (idade informada: ${age} anos). Validar com a coordenação.` };
   }
 
   return { valid: true, blocking: false, message: '' };
@@ -1236,6 +1322,7 @@ async function handleSubmitNovaInscricao(e) {
       turma: alloc.turma,
       sala: alloc.sala,
       turmaKey: alloc.turmaKey || '',
+      alocacaoPendente: Boolean(alloc.alocacaoPendente),
       listaEspera: Boolean(alloc.listaEspera),
       nome,
       semCpfProprio: semCpf,
@@ -1292,9 +1379,9 @@ async function handleSubmitNovaInscricao(e) {
       createdAt: nowIso
     });
 
-    if (!alloc.listaEspera && alloc.turmaKey) {
+    if (!alloc.listaEspera && !alloc.alocacaoPendente && alloc.turmaKey) {
       // Vaga já reservada atomicamente em reserveBalancedSlotTransaction;
-      // tenta merge construtivo imediato caso haja sessão autenticada
+      // tenta merge construtivo imediato caso haja sessão autenticada e turma já definida
       try {
         await constructiveMergeIntoTurmaAlunos(alloc.turmaKey, record);
       } catch (mergeErr) {
