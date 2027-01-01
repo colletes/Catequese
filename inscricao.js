@@ -217,10 +217,12 @@ function applyPortalAvailabilityUI(options = {}) {
       awaitingMsg.textContent = portalConfig.mensagemAguardando;
     }
     if (countdownBox) {
-      if (resolved.isScheduled && resolved.aberturaDate) {
+      if (resolved.aberturaDate && resolved.aberturaDate.getTime() > Date.now()) {
         countdownBox.classList.remove('hidden');
         if (countdownLabel) {
-          countdownLabel.textContent = `Abertura automática em ${formatDateTimeBrasilia(resolved.aberturaDate)} (horário de Brasília)`;
+          countdownLabel.textContent = resolved.isScheduled
+            ? `Abertura automática em ${formatDateTimeBrasilia(resolved.aberturaDate)} (horário de Brasília)`
+            : `Previsão de abertura em ${formatDateTimeBrasilia(resolved.aberturaDate)} (horário de Brasília)`;
         }
         updatePortalCountdownDigits(resolved.aberturaDate);
       } else {
@@ -278,7 +280,9 @@ function startPortalScheduleWatcher() {
     clearInterval(_portalScheduleTimer);
     _portalScheduleTimer = null;
   }
-  if (portalConfig.statusInscricao !== 'agendado') return;
+  const initial = resolveEffectivePortalStatus(portalConfig);
+  const needsCountdown = initial.effectiveStatus === 'aguardando_abertura' && initial.aberturaDate && initial.aberturaDate.getTime() > Date.now();
+  if (portalConfig.statusInscricao !== 'agendado' && !needsCountdown) return;
   if (typeof setInterval !== 'function') return;
 
   _portalScheduleTimer = setInterval(() => {
