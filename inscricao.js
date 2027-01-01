@@ -118,12 +118,183 @@ function buildPixCardHtml(opts = {}) {
 let portalConfig = {
   statusInscricao: 'aberta',
   aberta: true,
+  aberturaEm: '',
+  encerramentoEm: '',
+  aberturaAt: null,
+  encerramentoAt: null,
   semestreAtivo: '2027-1',
   appsScriptUrl: '',
   mensagemAguardando: '',
   mensagemFechamento: '',
   etapasConfig: []
 };
+let _portalScheduleTimer = null;
+let _lastAppliedEffectiveStatus = '';
+
+function parsePortalDateTime(isoOrLocalStr, tsObj) {
+  if (tsObj && typeof tsObj.toDate === 'function') {
+    const d = tsObj.toDate();
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (tsObj && typeof tsObj.seconds === 'number') {
+    const d = new Date(tsObj.seconds * 1000);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (tsObj instanceof Date && !isNaN(tsObj.getTime())) {
+    return tsObj;
+  }
+  const s = String(isoOrLocalStr || '').trim();
+  if (!s) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) ? `${s}:00-03:00` : s;
+  const d = new Date(normalized);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatDateTimeBrasilia(dateObj) {
+  if (!dateObj || isNaN(dateObj.getTime())) return '';
+  try {
+    return dateObj.toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).replace(',', ' às');
+  } catch (e) {
+    return dateObj.toISOString();
+  }
+}
+
+function resolveEffectivePortalStatus(cfg, nowArg) {
+  const now = nowArg ? new Date(nowArg) : new Date();
+  const rawStatus = (cfg && cfg.statusInscricao) || (cfg && cfg.aberta === false ? 'encerrada' : 'aberta');
+  const aberturaDate = parsePortalDateTime(cfg && cfg.aberturaEm, cfg && cfg.aberturaAt);
+  const encerramentoDate = parsePortalDateTime(cfg && cfg.encerramentoEm, cfg && cfg.encerramentoAt);
+
+  if (rawStatus === 'agendado') {
+    if (aberturaDate && now < aberturaDate) {
+      return { effectiveStatus: 'aguardando_abertura', aberturaDate, encerramentoDate, isScheduled: true };
+    }
+    if (encerramentoDate && now >= encerramentoDate) {
+      return { effectiveStatus: 'encerrada', aberturaDate, encerramentoDate, isScheduled: true };
+    }
+    return { effectiveStatus: 'aberta', aberturaDate, encerramentoDate, isScheduled: true };
+  }
+  if (rawStatus === 'aguardando_abertura') {
+    return { effectiveStatus: 'aguardando_abertura', aberturaDate, encerramentoDate, isScheduled: false };
+  }
+  if (rawStatus === 'encerrada') {
+    return { effectiveStatus: 'encerrada', aberturaDate, encerramentoDate, isScheduled: false };
+  }
+  return { effectiveStatus: 'aberta', aberturaDate, encerramentoDate, isScheduled: false };
+}
+
+function applyPortalAvailabilityUI(options = {}) {
+  const resolved = resolveEffectivePortalStatus(portalConfig);
+  const statusInsc = resolved.effectiveStatus;
+  const prevStatus = _lastAppliedEffectiveStatus;
+  _lastAppliedEffectiveStatus = statusInsc;
+  portalConfig.aberta = (statusInsc === 'aberta');
+
+  const awaitingBanner = document.getElementById('portal-awaiting-banner');
+  const closedBanner = document.getElementById('portal-closed-banner');
+  const tabsBar = document.getElementById('portal-tabs-bar');
+  const progBar = document.getElementById('wizard-progress-bar');
+  const badge1 = document.getElementById('wizard-step-1-badge');
+  const actions1 = document.getElementById('wizard-step-1-actions');
+  const s1 = document.getElementById('wizard-step-1');
+  const countdownBox = document.getElementById('portal-countdown-box');
+  const countdownLabel = document.getElementById('portal-countdown-label');
+
+  if (statusInsc === 'aguardando_abertura') {
+    if (awaitingBanner) awaitingBanner.classList.remove('hidden');
+    if (closedBanner) closedBanner.classList.add('hidden');
+    if (tabsBar) tabsBar.classList.add('hidden');
+    if (progBar) progBar.classList.add('hidden');
+    const awaitingMsg = document.getElementById('portal-awaiting-msg');
+    if (awaitingMsg && portalConfig.mensagemAguardando) {
+      awaitingMsg.textContent = portalConfig.mensagemAguardando;
+    }
+    if (countdownBox) {
+      if (resolved.isScheduled && resolved.aberturaDate) {
+        countdownBox.classList.remove('hidden');
+        if (countdownLabel) {
+          countdownLabel.textContent = `Abertura automática em ${formatDateTimeBrasilia(resolved.aberturaDate)} (horário de Brasília)`;
+        }
+        updatePortalCountdownDigits(resolved.aberturaDate);
+      } else {
+        countdownBox.classList.add('hidden');
+      }
+    }
+    if (badge1) badge1.textContent = '🗓️ INSCRIÇÕES EM BREVE — CATEQUESE';
+    if (actions1) actions1.classList.add('hidden');
+    if (s1) s1.classList.remove('hidden');
+  } else if (statusInsc === 'encerrada') {
+    if (awaitingBanner) awaitingBanner.classList.add('hidden');
+    if (countdownBox) countdownBox.classList.add('hidden');
+    if (tabsBar) tabsBar.classList.remove('hidden');
+    if (closedBanner) closedBanner.classList.remove('hidden');
+    if (portalConfig.mensagemFechamento) {
+      const closedMsg = document.getElementById('portal-closed-msg');
+      if (closedMsg) closedMsg.textContent = portalConfig.mensagemFechamento;
+    }
+    switchPortalMode('atualizar');
+  } else {
+    if (awaitingBanner) awaitingBanner.classList.add('hidden');
+    if (countdownBox) countdownBox.classList.add('hidden');
+    if (closedBanner) closedBanner.classList.add('hidden');
+    if (tabsBar) tabsBar.classList.remove('hidden');
+    if (badge1) badge1.textContent = '🕊️ INSCRIÇÕES ABERTAS — CATEQUESE';
+    if (actions1) actions1.classList.remove('hidden');
+    switchPortalMode('nova');
+    if (options.autoUnlocked && prevStatus === 'aguardando_abertura') {
+      showPortalAlert('success', '🎉 <strong>Inscrições abertas agora!</strong> Você já pode preencher o formulário abaixo.');
+    }
+  }
+}
+
+function updatePortalCountdownDigits(targetDate) {
+  if (!targetDate) return;
+  const diffMs = Math.max(0, targetDate.getTime() - Date.now());
+  const totalSecs = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSecs / 86400);
+  const hours = Math.floor((totalSecs % 86400) / 3600);
+  const mins = Math.floor((totalSecs % 3600) / 60);
+  const secs = totalSecs % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  const elD = document.getElementById('cd-days');
+  const elH = document.getElementById('cd-hours');
+  const elM = document.getElementById('cd-mins');
+  const elS = document.getElementById('cd-secs');
+  if (elD) elD.textContent = pad(days);
+  if (elH) elH.textContent = pad(hours);
+  if (elM) elM.textContent = pad(mins);
+  if (elS) elS.textContent = pad(secs);
+}
+
+function startPortalScheduleWatcher() {
+  if (_portalScheduleTimer) {
+    clearInterval(_portalScheduleTimer);
+    _portalScheduleTimer = null;
+  }
+  if (portalConfig.statusInscricao !== 'agendado') return;
+  if (typeof setInterval !== 'function') return;
+
+  _portalScheduleTimer = setInterval(() => {
+    const resolved = resolveEffectivePortalStatus(portalConfig);
+    if (resolved.effectiveStatus === 'aguardando_abertura' && resolved.aberturaDate) {
+      updatePortalCountdownDigits(resolved.aberturaDate);
+    }
+    if (resolved.effectiveStatus !== _lastAppliedEffectiveStatus) {
+      applyPortalAvailabilityUI({ autoUnlocked: resolved.effectiveStatus === 'aberta' });
+      if (resolved.effectiveStatus === 'encerrada') {
+        clearInterval(_portalScheduleTimer);
+        _portalScheduleTimer = null;
+      }
+    }
+  }, 1000);
+}
 let turmaCountsMap = {}; // { "Etapa__Turma": number }
 let familySession = {
   email: '',
@@ -174,34 +345,8 @@ async function loadPortalConfiguration() {
     populateEtapaSelect();
     refreshConditionalDocFields();
 
-    const statusInsc = portalConfig.statusInscricao || (portalConfig.aberta === false ? 'encerrada' : 'aberta');
-    portalConfig.statusInscricao = statusInsc;
-    portalConfig.aberta = (statusInsc === 'aberta');
-
-    if (statusInsc === 'aguardando_abertura') {
-      const awaitingBanner = document.getElementById('portal-awaiting-banner');
-      if (awaitingBanner) awaitingBanner.classList.remove('hidden');
-      const awaitingMsg = document.getElementById('portal-awaiting-msg');
-      if (awaitingMsg && portalConfig.mensagemAguardando) {
-        awaitingMsg.textContent = portalConfig.mensagemAguardando;
-      }
-      const badge1 = document.getElementById('wizard-step-1-badge');
-      if (badge1) badge1.textContent = '🗓️ INSCRIÇÕES EM BREVE — CATEQUESE';
-      const actions1 = document.getElementById('wizard-step-1-actions');
-      if (actions1) actions1.classList.add('hidden');
-      const s1 = document.getElementById('wizard-step-1');
-      if (s1) s1.classList.remove('hidden');
-    } else if (statusInsc === 'encerrada') {
-      document.getElementById('portal-tabs-bar').classList.remove('hidden');
-      document.getElementById('portal-closed-banner').classList.remove('hidden');
-      if (portalConfig.mensagemFechamento) {
-        document.getElementById('portal-closed-msg').textContent = portalConfig.mensagemFechamento;
-      }
-      switchPortalMode('atualizar');
-    } else {
-      document.getElementById('portal-tabs-bar').classList.remove('hidden');
-      switchPortalMode('nova');
-    }
+    applyPortalAvailabilityUI();
+    startPortalScheduleWatcher();
   } catch (err) {
     console.error('Erro ao carregar portal:', err);
     document.getElementById('portal-loading').classList.add('hidden');
@@ -1184,8 +1329,10 @@ async function handleSubmitNovaInscricao(e) {
   e.preventDefault();
   hidePortalAlert();
 
-  if (portalConfig.aberta === false) {
-    showPortalAlert('warning', portalConfig.statusInscricao === 'aguardando_abertura'
+  const liveState = resolveEffectivePortalStatus(portalConfig);
+  portalConfig.aberta = (liveState.effectiveStatus === 'aberta');
+  if (!portalConfig.aberta) {
+    showPortalAlert('warning', liveState.effectiveStatus === 'aguardando_abertura'
       ? 'As inscrições ainda não foram abertas. Aguarde a data de abertura divulgada pela Paróquia.'
       : 'O período de novas inscrições está encerrado.');
     return;

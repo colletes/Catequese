@@ -1159,9 +1159,34 @@ async function main() {
     assert.ok(rules.includes('match /inscricoes_familias/{emailHash}'));
     assert.ok(rules.includes('request.resource.data.exists == false'));
     assert.ok(rules.includes('match /inscricoes_publicas/{inscricaoId}'));
+    assert.ok(rules.includes('isInscricaoPublicaAberta()'), 'create público deve validar janela de abertura/encerramento no servidor');
+    assert.ok(rules.includes('request.time >= cfg.aberturaAt'), 'deve usar request.time para abertura automática');
+    assert.ok(rules.includes('request.time < cfg.encerramentoAt'), 'deve usar request.time para encerramento automático');
     assert.ok(rules.includes('allow list: if isAuthenticated();'), 'list em inscricoes_publicas deve ser restrito a autenticados');
     assert.ok(rules.includes('affectedKeys().hasOnly(['), 'update público deve restringir campos editáveis');
     assert.ok(rules.includes('match /doc_notifications/{notifId}'));
+  });
+
+  await test('Agendamento automático (agendado): aguarda antes da abertura, libera no horário exato e encerra automaticamente', () => {
+    const cfg = {
+      statusInscricao: 'agendado',
+      aberturaEm: '2027-01-15T08:00',
+      encerramentoEm: '2027-02-05T23:59'
+    };
+    const before = inscSandbox.resolveEffectivePortalStatus(cfg, '2027-01-15T07:59:59-03:00');
+    assert.equal(before.effectiveStatus, 'aguardando_abertura');
+
+    const exactOpen = inscSandbox.resolveEffectivePortalStatus(cfg, '2027-01-15T08:00:00-03:00');
+    assert.equal(exactOpen.effectiveStatus, 'aberta');
+
+    const during = inscSandbox.resolveEffectivePortalStatus(cfg, '2027-01-20T12:00:00-03:00');
+    assert.equal(during.effectiveStatus, 'aberta');
+
+    const exactClose = inscSandbox.resolveEffectivePortalStatus(cfg, '2027-02-05T23:59:00-03:00');
+    assert.equal(exactClose.effectiveStatus, 'encerrada');
+
+    const manualHold = inscSandbox.resolveEffectivePortalStatus({ statusInscricao: 'aguardando_abertura', aberturaEm: '2027-01-01T08:00' }, '2027-01-20T12:00:00-03:00');
+    assert.equal(manualHold.effectiveStatus, 'aguardando_abertura');
   });
 
   // ==========================================================================

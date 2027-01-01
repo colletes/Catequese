@@ -174,12 +174,33 @@ service cloud.firestore {
       allow delete: if isCoordOrAdmin();
     }
 
+    function isInscricaoConfigAberta(cfg) {
+      let st = cfg.get('statusInscricao', cfg.get('aberta', true) == false ? 'encerrada' : 'aberta');
+      let hasAbertura = ('aberturaAt' in cfg) && cfg.aberturaAt is timestamp;
+      let hasEncerramento = ('encerramentoAt' in cfg) && cfg.encerramentoAt is timestamp;
+      return st == 'aberta' || (
+        st == 'agendado' &&
+        (!hasAbertura || request.time >= cfg.aberturaAt) &&
+        (!hasEncerramento || request.time < cfg.encerramentoAt)
+      );
+    }
+
+    function isInscricaoPublicaAberta() {
+      return !exists(/databases/$(database)/documents/configuracoes/inscricoes_publicas) ||
+        isInscricaoConfigAberta(get(/databases/$(database)/documents/configuracoes/inscricoes_publicas).data);
+    }
+
     // Dossiês de Inscrições Públicas (arquivos ficam privados no Google Drive via Apps Script)
     // list bloqueado para público (LGPD); update público restrito apenas a campos editáveis da família
+    // create público respeita janela automática de abertura/encerramento (request.time no servidor Google)
     match /inscricoes_publicas/{inscricaoId} {
       allow list: if isAuthenticated();
       allow get: if isAuthenticated() || resource != null;
-      allow create: if request.resource.data.lgpdAceito == true && request.resource.data.nome is string;
+      allow create: if isAuthenticated() || (
+        request.resource.data.lgpdAceito == true &&
+        request.resource.data.nome is string &&
+        isInscricaoPublicaAberta()
+      );
       allow update: if isAuthenticated() || (
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'telefone', 'estadoCivil', 'cep', 'endereco', 'telefoneMae', 'telefonePai',

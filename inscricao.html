@@ -46,12 +46,34 @@
     </div>
 
     <!-- AVISO DE INSCRIÇÕES AGUARDANDO ABERTURA (LINK PUBLICADO, SEM ENCERRAR) -->
-    <div id="portal-awaiting-banner" class="hidden bg-indigo-50 border-2 border-indigo-200 rounded-3xl p-6 text-center space-y-3 shadow-xs">
+    <div id="portal-awaiting-banner" class="hidden bg-indigo-50 border-2 border-indigo-200 rounded-3xl p-6 text-center space-y-4 shadow-xs">
       <div class="text-3xl">🗓️</div>
       <h2 class="text-lg sm:text-xl font-bold font-heading text-indigo-950">Inscrições em Breve</h2>
       <p id="portal-awaiting-msg" class="text-sm text-indigo-900 max-w-xl mx-auto leading-relaxed">
         As inscrições para a Catequese ainda não foram abertas. Guarde este link, confira as turmas e orientações abaixo e retorne no dia da abertura divulgado pela Paróquia!
       </p>
+      <div id="portal-countdown-box" class="hidden max-w-md mx-auto pt-1 space-y-2.5">
+        <p id="portal-countdown-label" class="text-xs font-bold uppercase tracking-wider text-indigo-800"></p>
+        <div class="grid grid-cols-4 gap-2">
+          <div class="bg-white border border-indigo-200 rounded-2xl py-2.5 px-1 shadow-2xs">
+            <div id="cd-days" class="text-xl sm:text-2xl font-extrabold text-indigo-950 tabular-nums">00</div>
+            <div class="text-[10px] font-bold uppercase text-indigo-600">Dias</div>
+          </div>
+          <div class="bg-white border border-indigo-200 rounded-2xl py-2.5 px-1 shadow-2xs">
+            <div id="cd-hours" class="text-xl sm:text-2xl font-extrabold text-indigo-950 tabular-nums">00</div>
+            <div class="text-[10px] font-bold uppercase text-indigo-600">Horas</div>
+          </div>
+          <div class="bg-white border border-indigo-200 rounded-2xl py-2.5 px-1 shadow-2xs">
+            <div id="cd-mins" class="text-xl sm:text-2xl font-extrabold text-indigo-950 tabular-nums">00</div>
+            <div class="text-[10px] font-bold uppercase text-indigo-600">Min</div>
+          </div>
+          <div class="bg-white border border-indigo-200 rounded-2xl py-2.5 px-1 shadow-2xs">
+            <div id="cd-secs" class="text-xl sm:text-2xl font-extrabold text-indigo-950 tabular-nums">00</div>
+            <div class="text-[10px] font-bold uppercase text-indigo-600">Seg</div>
+          </div>
+        </div>
+        <p class="text-[11px] text-indigo-700">O formulário será liberado automaticamente assim que o cronômetro zerar.</p>
+      </div>
     </div>
 
     <!-- AVISO DE INSCRIÇÕES FECHADAS -->

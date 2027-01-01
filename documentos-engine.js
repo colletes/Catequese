@@ -643,6 +643,7 @@
             <label class="block text-xs font-bold text-slate-700 mb-1">Status das Inscrições</label>
             <select id="cfg-aberta" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
               <option value="aberta" ${currentStatus === 'aberta' ? 'selected' : ''}>🟢 Abertas para novas inscrições</option>
+              <option value="agendado" ${currentStatus === 'agendado' ? 'selected' : ''}>⏰ Automático (por data/hora de abertura e encerramento)</option>
               <option value="aguardando_abertura" ${currentStatus === 'aguardando_abertura' ? 'selected' : ''}>🟡 Fechada — Aguardando abertura (link publicado, sem encerrar)</option>
               <option value="encerrada" ${currentStatus === 'encerrada' ? 'selected' : ''}>🔴 Encerradas (somente atualização de pendentes)</option>
             </select>
@@ -655,6 +656,26 @@
             <label class="block text-xs font-bold text-slate-700 mb-1">Capacidade padrão por turma ao importar</label>
             <input type="number" id="cfg-cap-padrao" value="22" min="5" max="100" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs">
           </div>
+        </div>
+
+        <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-indigo-950">⏰ Agendamento Automático (Horário de Brasília — UTC-3)</span>
+            <span class="text-[11px] text-indigo-700">Usado quando o status acima estiver em <strong>Automático</strong></span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Data e hora de abertura automática</label>
+              <input type="datetime-local" id="cfg-abertura-em" value="${escapeHtml(cfg.aberturaEm || '')}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Data e hora de encerramento automático</label>
+              <input type="datetime-local" id="cfg-encerramento-em" value="${escapeHtml(cfg.encerramentoEm || '')}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs">
+            </div>
+          </div>
+          <p class="text-[11px] text-indigo-900/80">
+            Antes da abertura, o portal exibe contagem regressiva ao vivo e libera o formulário no segundo exato. Após o encerramento, fecha automaticamente para novas inscrições (mantendo o envio de documentos pendentes; o e-mail final de turma/sala continua manual).
+          </p>
         </div>
 
         <div class="space-y-2">
@@ -853,7 +874,42 @@
     try {
       const rawStatus = (document.getElementById('cfg-aberta') || {}).value || 'aberta';
       const statusInscricao = rawStatus === 'true' ? 'aberta' : (rawStatus === 'false' ? 'encerrada' : rawStatus);
-      const aberta = statusInscricao === 'aberta';
+      const aberturaEm = ((document.getElementById('cfg-abertura-em') || {}).value || '').trim();
+      const encerramentoEm = ((document.getElementById('cfg-encerramento-em') || {}).value || '').trim();
+
+      const parseBrtDate = (val) => {
+        if (!val) return null;
+        const d = new Date(val.length === 16 ? `${val}:00-03:00` : val);
+        return isNaN(d.getTime()) ? null : d;
+      };
+      const aberturaDate = parseBrtDate(aberturaEm);
+      const encerramentoDate = parseBrtDate(encerramentoEm);
+
+      if (statusInscricao === 'agendado') {
+        if (!aberturaDate && !encerramentoDate) {
+          alert('⚠️ No modo Automático, informe ao menos a data/hora de abertura ou de encerramento.');
+          return;
+        }
+        if (aberturaDate && encerramentoDate && encerramentoDate <= aberturaDate) {
+          alert('⚠️ A data/hora de encerramento deve ser posterior à data/hora de abertura.');
+          return;
+        }
+      }
+
+      const toFirestoreTs = (dateObj) => {
+        if (!dateObj) return null;
+        if (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.Timestamp && typeof firebase.firestore.Timestamp.fromDate === 'function') {
+          return firebase.firestore.Timestamp.fromDate(dateObj);
+        }
+        return dateObj;
+      };
+
+      const now = new Date();
+      let aberta = statusInscricao === 'aberta';
+      if (statusInscricao === 'agendado') {
+        aberta = (!aberturaDate || now >= aberturaDate) && (!encerramentoDate || now < encerramentoDate);
+      }
+
       const semestreAtivo = ((document.getElementById('cfg-semestre') || {}).value || '2027-1').trim();
       const appsScriptUrl = ((document.getElementById('cfg-apps-script-url') || {}).value || '').trim();
       const mensagemAguardando = ((document.getElementById('cfg-msg-aguardando') || {}).value || '').trim();
@@ -885,6 +941,10 @@
       const payload = {
         statusInscricao,
         aberta,
+        aberturaEm,
+        encerramentoEm,
+        aberturaAt: toFirestoreTs(aberturaDate),
+        encerramentoAt: toFirestoreTs(encerramentoDate),
         semestreAtivo,
         appsScriptUrl,
         mensagemAguardando,
@@ -898,7 +958,7 @@
       state.config = payload;
 
       if (typeof window.logAuditEvent === 'function') {
-        await window.logAuditEvent('UPDATE_PORTAL_INSCRICOES_CONFIG', 'inscricoes_publicas', { statusInscricao, aberta, semestreAtivo });
+        await window.logAuditEvent('UPDATE_PORTAL_INSCRICOES_CONFIG', 'inscricoes_publicas', { statusInscricao, aberta, aberturaEm, encerramentoEm, semestreAtivo });
       }
       alert('✅ Configurações do portal salvas com sucesso!');
       if (prevStatus === 'aberta' && statusInscricao === 'encerrada') {
