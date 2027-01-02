@@ -26,9 +26,19 @@
       etapasConfig: []
     },
     inscricoes: [], // Registros de inscricoes_publicas
+    vagasMap: {}, // Mapa de inscricoes_vagas { docId: { ocupadas, capacidadeTotal, ... } }
     mergedRows: [], // Unificação de inscricoes_publicas + turma_alunos existentes
     notifications: [],
-    activeSubTab: 'dossies', // 'dossies' | 'notificacoes' | 'config'
+    activeSubTab: 'dossies', // 'dossies' | 'notificacoes' | 'monitoramento' | 'config'
+    monitorFilters: {
+      semestre: '',
+      etapa: '',
+      horario: '',
+      status: '',
+      docPend: '',
+      search: '',
+      logTipo: ''
+    },
     selectedRowId: null,
     currentViewerBlobUrl: null,
     viewerZoom: 100
@@ -63,6 +73,12 @@
       role === roles.VICE_COORD_GERAL ||
       role === roles.SECRETARIA
     );
+  }
+
+  // Apenas Master Admin acessa o Painel de Monitoramento de Inscrições
+  function isMasterAdmin() {
+    const { role, roles, email } = getAuthContext();
+    return role === roles.MASTER_ADMIN || email === 'colletes@gmail.com';
   }
 
   // Apenas Master Admin, Coord. Geral e Vice Geral configuram abertura/vagas/Apps Script
@@ -111,7 +127,7 @@
 
   async function init() {
     if (!window.firebaseDb) return;
-    await Promise.all([loadConfig(), loadInscricoes(), loadNotifications()]);
+    await Promise.all([loadConfig(), loadInscricoes(), loadVagas(), loadNotifications()]);
     await syncUnmergedPortalEnrollmentsToTurmaAlunos();
     buildMergedRows();
     updateSidebarPendingBadge();
@@ -216,6 +232,18 @@
       state.inscricoes.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     } catch (e) {
       console.warn('Erro ao carregar inscricoes_publicas:', e);
+    }
+  }
+
+  async function loadVagas() {
+    try {
+      const snap = await window.firebaseDb.collection('inscricoes_vagas').get();
+      state.vagasMap = {};
+      snap.forEach(doc => {
+        state.vagasMap[doc.id] = Object.assign({ id: doc.id }, doc.data() || {});
+      });
+    } catch (e) {
+      console.warn('Erro ao carregar inscricoes_vagas:', e);
     }
   }
 
@@ -350,6 +378,7 @@
 
     const canManage = canViewAndManageDocuments();
     const canConfig = canConfigurePortal();
+    const masterAdmin = isMasterAdmin();
 
     const total = state.mergedRows.filter(r => r.statusGeral !== 'cancelada').length;
     const comPendencia = state.mergedRows.filter(r => r.statusGeral !== 'cancelada' && r.pendenciasCount > 0).length;
@@ -418,6 +447,11 @@
           <span>🔔 Alertas de Pendências</span>
           ${unreadNotifs > 0 ? `<span class="bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">${unreadNotifs}</span>` : ''}
         </button>
+        ${masterAdmin ? `
+          <button type="button" onclick="window.DocsEngine.switchSubTab('monitoramento')" class="px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${state.activeSubTab === 'monitoramento' ? 'bg-slate-900 text-white' : 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'}">
+            <span>📊 Monitoramento (Master Admin)</span>
+          </button>
+        ` : ''}
         ${canConfig ? `
           <button type="button" onclick="window.DocsEngine.switchSubTab('config')" class="px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${state.activeSubTab === 'config' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
             ⚙️ Configurar Inscrições &amp; Vagas
@@ -433,6 +467,8 @@
       renderDossiesTable(subRoot, canManage);
     } else if (state.activeSubTab === 'notificacoes') {
       renderNotificationsTab(subRoot, scopedNotifs);
+    } else if (state.activeSubTab === 'monitoramento' && masterAdmin) {
+      renderMonitoramentoTab(subRoot);
     } else if (state.activeSubTab === 'config' && canConfig) {
       renderConfigTab(subRoot);
     }
@@ -615,6 +651,601 @@
     } catch (e) {
       console.warn('Erro ao marcar notificação:', e);
     }
+  }
+
+  // ==========================================================================
+  // SUB-ABA MASTER ADMIN: PAINEL DE MONITORAMENTO DE INSCRIÇÕES
+  // ==========================================================================
+
+  function buildMonitorHorarioVagaKey(etapaName, horarioName) {
+    const safeEtapa = String(etapaName || '').replace(/\//g, '-').trim();
+    const safeHor = String(horarioName || '').replace(/\//g, '-').trim();
+    return `${safeEtapa}__HORARIO__${safeHor}`;
+  }
+
+  function sanitizeDriveFolderLabel(str) {
+    return String(str || '').replace(/[\/\\:*?"<>|]/g, '-').trim();
+  }
+
+  function buildDriveFolderShortcutUrl(etapaName, semestre) {
+    const savedMap = (state.config && state.config.driveFolderUrls) || {};
+    if (savedMap[etapaName]) return savedMap[etapaName];
+    const queryTarget = etapaName === '__ROOT__'
+      ? sanitizeDriveFolderLabel(semestre || '2027-1')
+      : sanitizeDriveFolderLabel(etapaName);
+    return `https://drive.google.com/drive/search?q=${encodeURIComponent(`type:folder "${queryTarget}"`)}`;
+  }
+
+  async function saveDriveFolderShortcut(etapaKey) {
+    if (!isMasterAdmin() || !window.firebaseDb) return;
+    const savedMap = Object.assign({}, (state.config && state.config.driveFolderUrls) || {});
+    const current = savedMap[etapaKey] || '';
+    const label = etapaKey === '__ROOT__' ? `Pasta raiz do semestre (${state.config.semestreAtivo || '2027-1'})` : etapaKey;
+    const nextUrl = prompt(`Cole o link direto da pasta no Google Drive para "${label}" (deixe vazio para usar busca automática):`, current);
+    if (nextUrl === null) return;
+    const trimmed = nextUrl.trim();
+    if (trimmed && !trimmed.startsWith('http')) {
+      alert('Informe uma URL válida começando com https://');
+      return;
+    }
+    if (trimmed) savedMap[etapaKey] = trimmed;
+    else delete savedMap[etapaKey];
+
+    try {
+      await window.firebaseDb.collection('configuracoes').doc('inscricoes_publicas').set({
+        driveFolderUrls: savedMap,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      state.config.driveFolderUrls = savedMap;
+      renderMainView();
+    } catch (e) {
+      alert('❌ Erro ao salvar atalho da pasta: ' + e.message);
+    }
+  }
+
+  function setMonitorFilter(key, value) {
+    state.monitorFilters[key] = value;
+    renderMainView();
+  }
+
+  function clearMonitorFilters() {
+    const sem = state.monitorFilters.semestre;
+    state.monitorFilters = { semestre: sem, etapa: '', horario: '', status: '', docPend: '', search: '', logTipo: '' };
+    renderMainView();
+  }
+
+  function getMonitorPeriodRecords() {
+    const defaultSem = state.config.semestreAtivo || '2027-1';
+    const selSem = state.monitorFilters.semestre || defaultSem;
+    if (selSem === '__ALL__') return state.inscricoes.slice();
+    return state.inscricoes.filter(r => String(r.semestre || defaultSem) === selSem);
+  }
+
+  function exportMonitorCsv() {
+    if (!isMasterAdmin()) return;
+    const rows = getFilteredMonitorRecords(getMonitorPeriodRecords());
+    const headers = ['Data/Hora', 'Semestre', 'Nome', 'CPF', 'Nascimento', 'Email', 'Telefone', 'Etapa', 'Horario', 'Turma', 'Situacao', 'Pendencias_Qtd', 'Pendencias_Docs'];
+    const csvEscape = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const lines = [headers.join(';')];
+    rows.forEach(r => {
+      const sit = r.statusGeral === 'cancelada' ? 'Cancelada' : (r.listaEspera ? 'Lista de Espera' : 'Vaga Confirmada');
+      const pendLabels = (r.pendentesKeys || []).map(k => (DOC_TYPES.find(d => d.key === k) || {}).short || k).join(', ');
+      lines.push([
+        formatDateBr(r.createdAt),
+        r.semestre || '',
+        r.nome || '',
+        r.cpf || r.cpfResponsavel || '',
+        r.dataNascimento || '',
+        r.email || '',
+        r.telefone || '',
+        r.etapa || '',
+        r.horario || '',
+        r.turma || '',
+        sit,
+        Number(r.pendenciasCount || 0),
+        pendLabels
+      ].map(csvEscape).join(';'));
+    });
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `monitoramento_inscricoes_${state.monitorFilters.semestre || state.config.semestreAtivo || '2027-1'}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function getFilteredMonitorRecords(periodRecords) {
+    const f = state.monitorFilters;
+    const q = normalizeStr(f.search || '');
+    return periodRecords.filter(r => {
+      if (f.etapa && r.etapa !== f.etapa) return false;
+      if (f.horario && r.horario !== f.horario) return false;
+      if (f.status === 'confirmados' && (r.statusGeral === 'cancelada' || r.listaEspera)) return false;
+      if (f.status === 'espera' && (r.statusGeral === 'cancelada' || !r.listaEspera)) return false;
+      if (f.status === 'pendentes' && (r.statusGeral === 'cancelada' || Number(r.pendenciasCount || 0) === 0)) return false;
+      if (f.status === 'canceladas' && r.statusGeral !== 'cancelada') return false;
+      if (f.docPend) {
+        if (r.statusGeral === 'cancelada') return false;
+        const docObj = r.documentos && r.documentos[f.docPend];
+        if (!docObj || (docObj.status !== 'pendente' && docObj.status !== 'reenvio_solicitado')) return false;
+      }
+      if (q) {
+        const hay = normalizeStr(`${r.nome} ${r.email} ${r.cpf || ''} ${r.cpfResponsavel || ''} ${r.etapa} ${r.horario} ${r.turma}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderMonitoramentoTab(container) {
+    if (!isMasterAdmin()) return;
+
+    const defaultSem = state.config.semestreAtivo || '2027-1';
+    if (!state.monitorFilters.semestre) state.monitorFilters.semestre = defaultSem;
+    const selSem = state.monitorFilters.semestre;
+
+    const allSemestres = [...new Set([defaultSem, ...state.inscricoes.map(r => r.semestre).filter(Boolean)])].sort().reverse();
+    const periodRecords = getMonitorPeriodRecords();
+    const ativos = periodRecords.filter(r => r.statusGeral !== 'cancelada');
+    const confirmados = ativos.filter(r => !r.listaEspera);
+    const espera = ativos.filter(r => r.listaEspera);
+    const cancelados = periodRecords.filter(r => r.statusGeral === 'cancelada');
+
+    // 5) Quantidades de pendências de documentos (global e por tipo)
+    const pendByDoc = {};
+    DOC_TYPES.forEach(d => { pendByDoc[d.key] = 0; });
+    let totalDocsPendentes = 0;
+    let alunosComPendencia = 0;
+    ativos.forEach(r => {
+      let rowPend = 0;
+      DOC_TYPES.forEach(d => {
+        const docObj = r.documentos && r.documentos[d.key];
+        if (docObj && (docObj.status === 'pendente' || docObj.status === 'reenvio_solicitado')) {
+          pendByDoc[d.key]++;
+          totalDocsPendentes++;
+          rowPend++;
+        }
+      });
+      if (rowPend > 0) alunosComPendencia++;
+    });
+
+    // 2) Para quais turmas & 3) Vagas abertas por Etapa/Horário
+    const etapasCfg = Array.isArray(state.config.etapasConfig) ? state.config.etapasConfig : [];
+    const slotRows = [];
+    const seenEtapaHor = new Set();
+
+    etapasCfg.forEach(et => {
+      if (et.ativa === false) return;
+      (et.horarios || []).forEach(h => {
+        const key = `${et.etapa}|||${h.horario}`;
+        seenEtapaHor.add(key);
+        const cap = (h.capacidadeTotal !== undefined && h.capacidadeTotal !== null)
+          ? Number(h.capacidadeTotal)
+          : (h.turmas || []).reduce((s, t) => s + Number(t.capacidade || 22), 0);
+        const horKey = buildMonitorHorarioVagaKey(et.etapa, h.horario);
+        const counterHor = Number((state.vagasMap[horKey] && state.vagasMap[horKey].ocupadas) || 0);
+        const counterLegacy = (h.turmas || []).reduce((s, t) => {
+          const lk = `${et.etapa}__${t.turma}`;
+          return s + Number((state.vagasMap[lk] && state.vagasMap[lk].ocupadas) || 0);
+        }, 0);
+        const realConfirmados = confirmados.filter(r => r.etapa === et.etapa && r.horario === h.horario).length;
+        const realEspera = espera.filter(r => r.etapa === et.etapa && r.horario === h.horario).length;
+        const ocupadas = Math.max(counterHor + counterLegacy, realConfirmados);
+        const abertas = Math.max(0, cap - ocupadas);
+        const turmasLabel = (h.turmas || []).map(t => t.turma).join(', ') || 'A definir';
+        slotRows.push({ etapa: et.etapa, horario: h.horario, turmasLabel, cap, ocupadas, abertas, espera: realEspera, realConfirmados });
+      });
+    });
+
+    // Inclui eventuais inscrições em etapas/horários fora do etapasConfig atual
+    ativos.forEach(r => {
+      const key = `${r.etapa || 'Sem etapa'}|||${r.horario || 'Sem horário'}`;
+      if (!seenEtapaHor.has(key)) {
+        seenEtapaHor.add(key);
+        const realConfirmados = confirmados.filter(x => x.etapa === r.etapa && x.horario === r.horario).length;
+        const realEspera = espera.filter(x => x.etapa === r.etapa && x.horario === r.horario).length;
+        slotRows.push({
+          etapa: r.etapa || 'Sem etapa',
+          horario: r.horario || 'Sem horário',
+          turmasLabel: r.turma || 'A definir',
+          cap: 0,
+          ocupadas: realConfirmados,
+          abertas: 0,
+          espera: realEspera,
+          realConfirmados
+        });
+      }
+    });
+
+    const totalCapGeral = slotRows.reduce((s, x) => s + x.cap, 0);
+    const totalAbertasGeral = slotRows.reduce((s, x) => s + x.abertas, 0);
+
+    // 6) Atalhos para pastas de cada etapa no Google Drive
+    const etapasDriveNames = [...new Set([
+      ...etapasCfg.filter(e => e.ativa !== false).map(e => e.etapa),
+      ...periodRecords.map(r => r.etapa).filter(Boolean)
+    ])];
+    const savedDriveUrls = (state.config && state.config.driveFolderUrls) || {};
+
+    // 1) Lista filtrada de inscritos do período
+    const filteredList = getFilteredMonitorRecords(periodRecords);
+    const etapasOptions = [...new Set(periodRecords.map(r => r.etapa).filter(Boolean))].sort();
+    const horariosOptions = [...new Set(periodRecords.map(r => r.horario).filter(Boolean))].sort();
+
+    // 4) Log cronológico de inscrições
+    const logEvents = [];
+    periodRecords.forEach(r => {
+      if (r.createdAt) {
+        logEvents.push({
+          ts: r.createdAt,
+          tipo: 'nova',
+          icon: r.listaEspera ? '⏳' : '📝',
+          badgeClass: r.listaEspera ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900',
+          titulo: r.listaEspera ? 'Nova inscrição (Lista de Espera)' : 'Nova inscrição (Vaga reservada)',
+          nome: r.nome,
+          detalhe: `${r.etapa || '—'} • ${r.horario || '—'} • ${Number(r.pendenciasCount || 0) > 0 ? `${r.pendenciasCount} doc(s) pendente(s)` : 'Docs enviados'}`,
+          rowId: r.id
+        });
+      }
+      if (r.promovidoEm) {
+        logEvents.push({
+          ts: r.promovidoEm,
+          tipo: 'promocao',
+          icon: '🎉',
+          badgeClass: 'bg-indigo-100 text-indigo-900',
+          titulo: 'Promovido da Lista de Espera',
+          nome: r.nome,
+          detalhe: `${r.etapa || '—'} • ${r.turma || '—'} (${r.horario || '—'})`,
+          rowId: r.id
+        });
+      }
+      if (r.canceladaEm) {
+        logEvents.push({
+          ts: r.canceladaEm,
+          tipo: 'cancelamento',
+          icon: '🚫',
+          badgeClass: 'bg-rose-100 text-rose-900',
+          titulo: 'Inscrição cancelada',
+          nome: r.nome,
+          detalhe: `${r.etapa || '—'} • ${r.horario || '—'}${r.motivoCancelamento ? ` — Motivo: ${r.motivoCancelamento}` : ''}`,
+          rowId: r.id
+        });
+      } else if (r.updatedAt && r.createdAt && r.updatedAt > r.createdAt) {
+        const diffMs = new Date(r.updatedAt).getTime() - new Date(r.createdAt).getTime();
+        if (diffMs > 5000) {
+          logEvents.push({
+            ts: r.updatedAt,
+            tipo: 'atualizacao',
+            icon: '🔄',
+            badgeClass: 'bg-sky-100 text-sky-900',
+            titulo: 'Dados / Documentos atualizados',
+            nome: r.nome,
+            detalhe: `${r.etapa || '—'} • ${Number(r.pendenciasCount || 0) > 0 ? `${r.pendenciasCount} pendência(s) restante(s)` : 'Documentação completa'}`,
+            rowId: r.id
+          });
+        }
+      }
+    });
+    logEvents.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+    const filteredLogs = state.monitorFilters.logTipo
+      ? logEvents.filter(ev => ev.tipo === state.monitorFilters.logTipo)
+      : logEvents;
+
+    container.innerHTML = `
+      <div class="space-y-5">
+
+        <!-- BARRA DE CONTROLE DO PERÍODO -->
+        <div class="bg-slate-900 text-white rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-[#d4a94f]/40">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-[#d4a94f]">🛡️ Painel Exclusivo Master Admin</div>
+            <h3 class="text-base sm:text-lg font-bold font-heading">Monitoramento de Inscrições ao Vivo</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select onchange="window.DocsEngine.setMonitorFilter('semestre', this.value)" class="rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-bold px-3 py-2">
+              ${allSemestres.map(s => `<option value="${escapeHtml(s)}" ${selSem === s ? 'selected' : ''}>Período: ${escapeHtml(s)}</option>`).join('')}
+              <option value="__ALL__" ${selSem === '__ALL__' ? 'selected' : ''}>Todos os períodos</option>
+            </select>
+            <button type="button" onclick="window.DocsEngine.exportMonitorCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+              📥 Exportar CSV
+            </button>
+            <button type="button" onclick="window.DocsEngine.refresh()" class="px-3.5 py-2 rounded-xl bg-[#d4a94f] hover:brightness-110 text-slate-950 text-xs font-extrabold cursor-pointer">
+              🔄 Atualizar Agora
+            </button>
+          </div>
+        </div>
+
+        <!-- KPIs GERAIS -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-500">Inscritos no Período</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${ativos.length}</div>
+            <div class="text-[10px] text-slate-400">ativos (${periodRecords.length} total)</div>
+          </div>
+          <div class="bg-emerald-50 rounded-2xl border border-emerald-200 p-3.5 shadow-xs">
+            <div class="text-[11px] font-semibold text-emerald-800">Vagas Confirmadas</div>
+            <div class="text-2xl font-extrabold text-emerald-950 mt-0.5">${confirmados.length}</div>
+            <div class="text-[10px] text-emerald-700">de ${totalCapGeral} totais</div>
+          </div>
+          <div class="bg-sky-50 rounded-2xl border border-sky-200 p-3.5 shadow-xs">
+            <div class="text-[11px] font-semibold text-sky-800">Vagas Abertas</div>
+            <div class="text-2xl font-extrabold text-sky-950 mt-0.5">${totalAbertasGeral}</div>
+            <div class="text-[10px] text-sky-700">disponíveis agora</div>
+          </div>
+          <div class="bg-amber-50 rounded-2xl border border-amber-200 p-3.5 shadow-xs">
+            <div class="text-[11px] font-semibold text-amber-800">Lista de Espera</div>
+            <div class="text-2xl font-extrabold text-amber-950 mt-0.5">${espera.length}</div>
+            <div class="text-[10px] text-amber-700">aguardando vaga</div>
+          </div>
+          <div class="bg-rose-50 rounded-2xl border border-rose-200 p-3.5 shadow-xs">
+            <div class="text-[11px] font-semibold text-rose-800">Docs Pendentes</div>
+            <div class="text-2xl font-extrabold text-rose-950 mt-0.5">${totalDocsPendentes}</div>
+            <div class="text-[10px] text-rose-700">em ${alunosComPendencia} inscrito(s)</div>
+          </div>
+          <div class="bg-slate-100 rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <div class="text-[11px] font-semibold text-slate-600">Canceladas</div>
+            <div class="text-2xl font-extrabold text-slate-800 mt-0.5">${cancelados.length}</div>
+            <div class="text-[10px] text-slate-500">vagas liberadas</div>
+          </div>
+        </div>
+
+        <!-- 5) QUANTIDADES DE PENDÊNCIAS POR TIPO DE DOCUMENTO -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">📎 Pendências de Documentos por Tipo</h4>
+              <p class="text-[11px] text-slate-500">Clique em um documento para filtrar os inscritos com aquela pendência abaixo.</p>
+            </div>
+            ${state.monitorFilters.docPend ? `
+              <button type="button" onclick="window.DocsEngine.setMonitorFilter('docPend', '')" class="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer">
+                ✕ Limpar filtro de documento
+              </button>
+            ` : ''}
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            ${DOC_TYPES.map(d => {
+              const cnt = pendByDoc[d.key] || 0;
+              const active = state.monitorFilters.docPend === d.key;
+              return `
+                <button type="button" onclick="window.DocsEngine.setMonitorFilter('docPend', '${active ? '' : d.key}')" class="rounded-2xl border p-2.5 text-left transition cursor-pointer ${active ? 'bg-slate-900 text-white border-slate-900' : (cnt > 0 ? 'bg-amber-50/70 border-amber-200 hover:bg-amber-100/70' : 'bg-slate-50 border-slate-200 hover:bg-slate-100')}">
+                  <div class="text-[10px] font-bold uppercase ${active ? 'text-amber-300' : 'text-slate-500'}">${escapeHtml(d.short)}</div>
+                  <div class="text-xl font-extrabold mt-0.5 ${active ? 'text-white' : (cnt > 0 ? 'text-amber-900' : 'text-slate-400')}">${cnt}</div>
+                  <div class="text-[10px] truncate ${active ? 'text-slate-300' : 'text-slate-500'}">pendente(s)</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 2) PARA QUAIS TURMAS & 3) VAGAS ABERTAS -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">🎯 Vagas Abertas &amp; Distribuição por Etapa, Horário e Turmas</h4>
+              <p class="text-[11px] text-slate-500">Contagem ao vivo cruzando <code>inscricoes_vagas</code> e inscritos confirmados no período.</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                  <th class="py-2 pr-3">Etapa</th>
+                  <th class="py-2 px-2">Horário</th>
+                  <th class="py-2 px-2">Turmas do Horário</th>
+                  <th class="py-2 px-2 text-center">Cap.</th>
+                  <th class="py-2 px-2 text-center">Ocupadas</th>
+                  <th class="py-2 px-2 text-center">Vagas Abertas</th>
+                  <th class="py-2 px-2 text-center">Espera</th>
+                  <th class="py-2 pl-2 w-32">Ocupação</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${slotRows.map(s => {
+                  const pct = s.cap > 0 ? Math.min(100, Math.round((s.ocupadas / s.cap) * 100)) : 0;
+                  const barColor = pct >= 100 ? 'bg-rose-500' : (pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500');
+                  const openBadge = s.abertas === 0
+                    ? 'bg-rose-100 text-rose-800'
+                    : (s.abertas <= 5 ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800');
+                  return `
+                    <tr class="hover:bg-slate-50/80">
+                      <td class="py-2.5 pr-3 font-bold text-slate-900">${escapeHtml(s.etapa)}</td>
+                      <td class="py-2.5 px-2 text-slate-700">${escapeHtml(s.horario)}</td>
+                      <td class="py-2.5 px-2 text-[11px] text-slate-600">${escapeHtml(s.turmasLabel)}</td>
+                      <td class="py-2.5 px-2 text-center font-semibold text-slate-700">${s.cap}</td>
+                      <td class="py-2.5 px-2 text-center font-bold text-slate-900">${s.ocupadas}</td>
+                      <td class="py-2.5 px-2 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${openBadge}">${s.abertas}</span>
+                      </td>
+                      <td class="py-2.5 px-2 text-center font-bold ${s.espera > 0 ? 'text-amber-700' : 'text-slate-400'}">${s.espera}</td>
+                      <td class="py-2.5 pl-2">
+                        <div class="flex items-center gap-1.5">
+                          <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <div class="h-full ${barColor}" style="width:${pct}%"></div>
+                          </div>
+                          <span class="text-[10px] font-bold text-slate-600 w-8 text-right">${pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 6) ATALHOS PARA AS PASTAS DE CADA ETAPA (GOOGLE DRIVE) -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">📁 Atalhos para as Pastas de Cada Etapa (Google Drive)</h4>
+              <p class="text-[11px] text-slate-500">Caminho no Drive: <code>Catequese_Documentos / ${escapeHtml(selSem === '__ALL__' ? defaultSem : selSem)} / {Etapa}</code>. Use "🔗" para fixar o link direto da pasta se desejar.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <a href="${escapeHtml(buildDriveFolderShortcutUrl('__ROOT__', selSem === '__ALL__' ? defaultSem : selSem))}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">
+                📂 Pasta Raiz (${escapeHtml(selSem === '__ALL__' ? defaultSem : selSem)}) ↗
+              </a>
+              <button type="button" onclick="window.DocsEngine.saveDriveFolderShortcut('__ROOT__')" title="Configurar link direto da pasta raiz" class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer">
+                🔗
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${etapasDriveNames.map(etName => {
+              const etRecords = ativos.filter(r => r.etapa === etName);
+              const uploadedDocsCount = etRecords.reduce((acc, r) => acc + Object.values(r.documentos || {}).filter(d => d && d.fileId).length, 0);
+              const hasDirectLink = Boolean(savedDriveUrls[etName]);
+              const folderUrl = buildDriveFolderShortcutUrl(etName, selSem === '__ALL__' ? defaultSem : selSem);
+              return `
+                <div class="border border-slate-200 bg-slate-50/70 rounded-2xl p-3 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(etName)}</div>
+                    <div class="text-[10px] text-slate-500">${etRecords.length} inscrito(s) • ${uploadedDocsCount} arquivo(s) no Drive ${hasDirectLink ? '• <span class="text-emerald-700 font-bold">Link direto</span>' : ''}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <a href="${escapeHtml(folderUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">
+                      📁 Abrir ↗
+                    </a>
+                    <button type="button" onclick="window.DocsEngine.saveDriveFolderShortcut('${escapeHtml(etName).replace(/'/g, "\\'")}')" title="Definir link direto da pasta no Drive" class="px-2 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">
+                      🔗
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 1) LISTA DE INSCRITOS PARA O PERÍODO -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">📋 Lista de Inscritos do Período (${filteredList.length} exibidos de ${periodRecords.length})</h4>
+              <p class="text-[11px] text-slate-500">Somente inscrições realizadas pelo portal no período selecionado.</p>
+            </div>
+            ${(state.monitorFilters.etapa || state.monitorFilters.horario || state.monitorFilters.status || state.monitorFilters.docPend || state.monitorFilters.search) ? `
+              <button type="button" onclick="window.DocsEngine.clearMonitorFilters()" class="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer">
+                ✕ Limpar todos os filtros
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <input type="text" value="${escapeHtml(state.monitorFilters.search || '')}" oninput="window.DocsEngine.setMonitorFilter('search', this.value)" placeholder="🔍 Buscar nome, CPF ou e-mail..." class="lg:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs">
+            <select onchange="window.DocsEngine.setMonitorFilter('etapa', this.value)" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white">
+              <option value="">Todas as etapas</option>
+              ${etapasOptions.map(e => `<option value="${escapeHtml(e)}" ${state.monitorFilters.etapa === e ? 'selected' : ''}>${escapeHtml(e)}</option>`).join('')}
+            </select>
+            <select onchange="window.DocsEngine.setMonitorFilter('horario', this.value)" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white">
+              <option value="">Todos os horários</option>
+              ${horariosOptions.map(h => `<option value="${escapeHtml(h)}" ${state.monitorFilters.horario === h ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('')}
+            </select>
+            <select onchange="window.DocsEngine.setMonitorFilter('status', this.value)" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white">
+              <option value="">Todos os status</option>
+              <option value="confirmados" ${state.monitorFilters.status === 'confirmados' ? 'selected' : ''}>✅ Vaga confirmada</option>
+              <option value="espera" ${state.monitorFilters.status === 'espera' ? 'selected' : ''}>⏳ Lista de Espera</option>
+              <option value="pendentes" ${state.monitorFilters.status === 'pendentes' ? 'selected' : ''}>⚠️ Com pendências</option>
+              <option value="canceladas" ${state.monitorFilters.status === 'canceladas' ? 'selected' : ''}>🚫 Canceladas</option>
+            </select>
+          </div>
+
+          <div class="overflow-x-auto max-h-[460px] overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-white z-10">
+                <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                  <th class="py-2 pr-2">Data/Hora</th>
+                  <th class="py-2 px-2">Catequizando</th>
+                  <th class="py-2 px-2">Etapa / Horário</th>
+                  <th class="py-2 px-2">Turma / Vaga</th>
+                  <th class="py-2 px-2">Pendências de Docs</th>
+                  <th class="py-2 pl-2 text-right">Dossiê</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${filteredList.length ? filteredList.map(r => {
+                  const isCanc = r.statusGeral === 'cancelada';
+                  const pendChips = DOC_TYPES.filter(d => {
+                    const obj = r.documentos && r.documentos[d.key];
+                    return obj && (obj.status === 'pendente' || obj.status === 'reenvio_solicitado');
+                  }).map(d => `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">${escapeHtml(d.short)}</span>`).join(' ');
+                  const sitBadge = isCanc
+                    ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">🚫 Cancelada</span>'
+                    : (r.listaEspera
+                      ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">⏳ Lista de Espera</span>'
+                      : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✅ Vaga Confirmada</span>');
+                  return `
+                    <tr class="hover:bg-slate-50/80 ${isCanc ? 'opacity-60' : ''}">
+                      <td class="py-2.5 pr-2 text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(formatDateBr(r.createdAt))}</td>
+                      <td class="py-2.5 px-2">
+                        <div class="font-bold text-slate-900">${escapeHtml(r.nome)}</div>
+                        <div class="text-[10px] text-slate-500">${escapeHtml(r.email || '')}${r.telefone ? ' • ' + escapeHtml(r.telefone) : ''}</div>
+                      </td>
+                      <td class="py-2.5 px-2">
+                        <div class="font-semibold text-slate-800">${escapeHtml(r.etapa || '—')}</div>
+                        <div class="text-[10px] text-slate-500">${escapeHtml(r.horario || '—')}</div>
+                      </td>
+                      <td class="py-2.5 px-2 space-y-1">
+                        <div>${sitBadge}</div>
+                        <div class="text-[10px] text-slate-600">${escapeHtml(r.turma || 'A definir pela Coordenação')}</div>
+                      </td>
+                      <td class="py-2.5 px-2">
+                        ${isCanc ? '<span class="text-[10px] text-slate-400">—</span>' : (pendChips || '<span class="text-[10px] font-bold text-emerald-700">✅ Completo</span>')}
+                      </td>
+                      <td class="py-2.5 pl-2 text-right">
+                        <button type="button" onclick="window.DocsEngine.openDossieModal('${escapeHtml(r.id)}')" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 text-white text-[11px] font-bold cursor-pointer">
+                          📂 Abrir
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('') : `
+                  <tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">Nenhuma inscrição encontrada para os filtros selecionados neste período.</td></tr>
+                `}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 4) LOG DE INSCRIÇÕES (LINHA DO TEMPO CRONOLÓGICA) -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">🕒 Log de Inscrições (${filteredLogs.length} eventos)</h4>
+              <p class="text-[11px] text-slate-500">Ordem cronológica decrescente (novas inscrições, atualizações, promoções e cancelamentos).</p>
+            </div>
+            <select onchange="window.DocsEngine.setMonitorFilter('logTipo', this.value)" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+              <option value="">Todos os eventos</option>
+              <option value="nova" ${state.monitorFilters.logTipo === 'nova' ? 'selected' : ''}>📝 Novas inscrições</option>
+              <option value="atualizacao" ${state.monitorFilters.logTipo === 'atualizacao' ? 'selected' : ''}>🔄 Atualizações / Docs</option>
+              <option value="promocao" ${state.monitorFilters.logTipo === 'promocao' ? 'selected' : ''}>🎉 Promoções</option>
+              <option value="cancelamento" ${state.monitorFilters.logTipo === 'cancelamento' ? 'selected' : ''}>🚫 Cancelamentos</option>
+            </select>
+          </div>
+          <div class="max-h-80 overflow-y-auto divide-y divide-slate-100 pr-1">
+            ${filteredLogs.length ? filteredLogs.slice(0, 120).map(ev => `
+              <div class="py-2.5 flex items-start justify-between gap-3 text-xs">
+                <div class="flex items-start gap-2.5 min-w-0">
+                  <span class="text-base leading-none mt-0.5">${ev.icon}</span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${ev.badgeClass}">${escapeHtml(ev.titulo)}</span>
+                      <span class="font-bold text-slate-900">${escapeHtml(ev.nome)}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(ev.detalhe)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[10px] font-mono text-slate-400 whitespace-nowrap">${escapeHtml(formatDateBr(ev.ts))}</span>
+                  <button type="button" onclick="window.DocsEngine.openDossieModal('${escapeHtml(ev.rowId)}')" class="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer">Ver</button>
+                </div>
+              </div>
+            `).join('') : '<p class="py-6 text-center text-xs text-slate-400">Nenhum evento registrado neste período ainda.</p>'}
+          </div>
+        </div>
+
+      </div>
+    `;
   }
 
   // ==========================================================================
@@ -1734,6 +2365,10 @@
     refresh,
     switchSubTab,
     applyTableFilters,
+    setMonitorFilter,
+    clearMonitorFilters,
+    saveDriveFolderShortcut,
+    exportMonitorCsv,
     openDossieModal,
     closeDossieModal,
     viewDocumentInPlatform,
