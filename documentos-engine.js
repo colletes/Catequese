@@ -1942,8 +1942,9 @@
         enviado: { label: 'Enviado', cls: 'bg-blue-100 text-blue-800' },
         pendente: { label: 'Pendente', cls: 'bg-amber-100 text-amber-800' },
         reenvio_solicitado: { label: 'Reenvio Solicitado', cls: 'bg-rose-100 text-rose-800' },
+        cancelado: { label: 'Cancelado', cls: 'bg-rose-100 text-rose-800' },
         nao_aplicavel: { label: 'Opcional / N/A', cls: 'bg-slate-100 text-slate-500' }
-      }[isNA ? 'nao_aplicavel' : (d.status || 'pendente')];
+      }[isNA ? 'nao_aplicavel' : (d.status || 'pendente')] || { label: String(d.status || 'Desconhecido'), cls: 'bg-slate-100 text-slate-600' };
 
       const hasFile = Boolean(d.fileId);
 
