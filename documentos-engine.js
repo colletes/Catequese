@@ -1674,7 +1674,31 @@
     const modal = document.getElementById('modal-dossie-documentos');
     modal.classList.remove('hidden');
 
-    renderDossieModalContent(row);
+    // Reinicia o painel do visualizador ao abrir um novo dossiê (evita exibir blob antigo revogado)
+    clearViewerBlob();
+    const viewerCol = document.getElementById('dossie-viewer-col');
+    if (viewerCol) {
+      viewerCol.innerHTML = `
+        <div class="flex-1 flex items-center justify-center text-center text-xs text-slate-400">
+          Clique em <strong>"👁️ Visualizar"</strong> em qualquer documento ao lado para abrir dentro da plataforma.
+        </div>
+      `;
+    }
+
+    try {
+      renderDossieModalContent(row);
+    } catch (e) {
+      console.error('Erro ao renderizar Dossiê:', row, e);
+      const col = document.getElementById('dossie-docs-col');
+      if (col) {
+        col.innerHTML = `
+          <div class="border border-rose-200 bg-rose-50 text-rose-900 rounded-2xl p-4 text-xs space-y-2">
+            <div class="font-bold">⚠️ Erro ao carregar parte do dossiê de ${escapeHtml(String(row.nome || ''))}</div>
+            <div class="text-[11px] font-mono break-all">${escapeHtml(String((e && e.message) || e))}</div>
+          </div>
+        `;
+      }
+    }
   }
 
   function closeDossieModal() {
@@ -1895,8 +1919,20 @@
 
     const col = document.getElementById('dossie-docs-col');
     const docs = row.documentos || {};
-    const questionnaireHtml = buildQuestionnaireSummaryHtml(row);
-    const allocationHtml = buildTurmaAllocationHtml(row);
+    let questionnaireHtml = '';
+    let allocationHtml = '';
+    try {
+      questionnaireHtml = buildQuestionnaireSummaryHtml(row);
+    } catch (e) {
+      console.error('Erro ao renderizar questionário no dossiê:', e);
+      questionnaireHtml = `<div class="border border-amber-300 bg-amber-50 text-amber-900 rounded-2xl p-3 text-[11px]">⚠️ Não foi possível exibir as respostas do questionário: ${escapeHtml(String((e && e.message) || e))}</div>`;
+    }
+    try {
+      allocationHtml = buildTurmaAllocationHtml(row);
+    } catch (e) {
+      console.error('Erro ao renderizar alocação no dossiê:', e);
+      allocationHtml = `<div class="border border-amber-300 bg-amber-50 text-amber-900 rounded-2xl p-3 text-[11px]">⚠️ Não foi possível exibir a alocação de turma: ${escapeHtml(String((e && e.message) || e))}</div>`;
+    }
 
     col.innerHTML = questionnaireHtml + allocationHtml + DOC_TYPES.map(dt => {
       const d = docs[dt.key] || { obrigatorio: false, status: 'nao_aplicavel' };
@@ -1950,8 +1986,17 @@
 
   function calcAgeYears(birthStr) {
     if (!birthStr) return null;
-    const d = new Date(birthStr.includes('T') ? birthStr : `${birthStr}T12:00:00`);
-    if (isNaN(d.getTime())) return null;
+    let d = null;
+    if (birthStr && typeof birthStr.toDate === 'function') {
+      d = birthStr.toDate();
+    } else if (birthStr instanceof Date) {
+      d = birthStr;
+    } else {
+      const s = String(birthStr).trim();
+      if (!s) return null;
+      d = new Date(s.includes('T') ? s : `${s}T12:00:00`);
+    }
+    if (!d || isNaN(d.getTime())) return null;
     const today = new Date();
     let age = today.getFullYear() - d.getFullYear();
     const m = today.getMonth() - d.getMonth();
@@ -1961,9 +2006,14 @@
 
   function formatBirthBr(birthStr) {
     if (!birthStr) return '';
-    const m = String(birthStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (birthStr && typeof birthStr.toDate === 'function') {
+      const d = birthStr.toDate();
+      return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    }
+    const s = String(birthStr);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-    return birthStr;
+    return s;
   }
 
   function buildQuestionnaireSummaryHtml(row) {
