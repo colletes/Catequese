@@ -836,10 +836,13 @@
         }, 0);
         const realConfirmados = confirmados.filter(r => r.etapa === et.etapa && r.horario === h.horario).length;
         const realEspera = espera.filter(r => r.etapa === et.etapa && r.horario === h.horario).length;
-        const ocupadas = Math.max(counterHor + counterLegacy, realConfirmados);
+        const counterTotal = counterHor + counterLegacy;
+        const drift = counterTotal - realConfirmados;
+        // Usa a contagem REAL de inscrições confirmadas para bater com o KPI; exibe alerta caso o contador esteja defasado
+        const ocupadas = realConfirmados;
         const abertas = Math.max(0, cap - ocupadas);
         const turmasLabel = (h.turmas || []).map(t => t.turma).join(', ') || 'A definir';
-        slotRows.push({ etapa: et.etapa, horario: h.horario, turmasLabel, cap, ocupadas, abertas, espera: realEspera, realConfirmados });
+        slotRows.push({ etapa: et.etapa, horario: h.horario, turmasLabel, cap, ocupadas, abertas, espera: realEspera, realConfirmados, counterTotal, drift });
       });
     });
 
@@ -858,13 +861,18 @@
           ocupadas: realConfirmados,
           abertas: 0,
           espera: realEspera,
-          realConfirmados
+          realConfirmados,
+          counterTotal: realConfirmados,
+          drift: 0
         });
       }
     });
 
     const totalCapGeral = slotRows.reduce((s, x) => s + x.cap, 0);
+    const totalOcupadasGeral = slotRows.reduce((s, x) => s + x.ocupadas, 0);
     const totalAbertasGeral = slotRows.reduce((s, x) => s + x.abertas, 0);
+    const totalEsperaGeral = slotRows.reduce((s, x) => s + x.espera, 0);
+    const totalCounterDrift = slotRows.reduce((s, x) => s + (x.drift || 0), 0);
 
     // 6) Atalhos para pastas de cada etapa no Google Drive
     const etapasDriveNames = [...new Set([
@@ -1027,7 +1035,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 class="text-sm font-bold text-slate-900">🎯 Vagas Abertas &amp; Distribuição por Etapa, Horário e Turmas</h4>
-              <p class="text-[11px] text-slate-500">Contagem ao vivo cruzando <code>inscricoes_vagas</code> e inscritos confirmados no período.</p>
+              <p class="text-[11px] text-slate-500">Contagem ao vivo pelos inscritos confirmados no período (com alerta ⚠️ quando o contador <code>inscricoes_vagas</code> divergir).</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -1057,7 +1065,10 @@
                       <td class="py-2.5 px-2 text-slate-700">${escapeHtml(s.horario)}</td>
                       <td class="py-2.5 px-2 text-[11px] text-slate-600">${escapeHtml(s.turmasLabel)}</td>
                       <td class="py-2.5 px-2 text-center font-semibold text-slate-700">${s.cap}</td>
-                      <td class="py-2.5 px-2 text-center font-bold text-slate-900">${s.ocupadas}</td>
+                      <td class="py-2.5 px-2 text-center font-bold text-slate-900">
+                        ${s.ocupadas}
+                        ${s.drift !== 0 ? `<div class="text-[9px] font-bold text-amber-700" title="O contador inscricoes_vagas marca ${s.counterTotal}, mas há ${s.realConfirmados} inscrição(ões) confirmada(s) no período.">⚠️ cont.: ${s.counterTotal}</div>` : ''}
+                      </td>
                       <td class="py-2.5 px-2 text-center">
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${openBadge}">${s.abertas}</span>
                       </td>
@@ -1074,6 +1085,19 @@
                   `;
                 }).join('')}
               </tbody>
+              <tfoot class="border-t-2 border-slate-200 bg-slate-50 font-extrabold text-slate-900">
+                <tr>
+                  <td colspan="3" class="py-2.5 pr-3 text-right uppercase text-[10px] text-slate-600">Totais do Período</td>
+                  <td class="py-2.5 px-2 text-center">${totalCapGeral}</td>
+                  <td class="py-2.5 px-2 text-center">
+                    ${totalOcupadasGeral}
+                    ${totalCounterDrift !== 0 ? `<div class="text-[9px] font-bold text-amber-700" title="Diferença entre a soma dos contadores em inscricoes_vagas e as inscrições confirmadas reais.">⚠️ Δ ${totalCounterDrift > 0 ? '+' : ''}${totalCounterDrift} no cont.</div>` : ''}
+                  </td>
+                  <td class="py-2.5 px-2 text-center text-emerald-800">${totalAbertasGeral}</td>
+                  <td class="py-2.5 px-2 text-center text-amber-700">${totalEsperaGeral}</td>
+                  <td class="py-2.5 pl-2 text-[10px] text-slate-600 text-right">${totalCapGeral > 0 ? Math.min(100, Math.round((totalOcupadasGeral / totalCapGeral) * 100)) : 0}%</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>
