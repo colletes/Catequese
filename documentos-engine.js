@@ -30,6 +30,7 @@
     mergedRows: [], // Unificação de inscricoes_publicas + turma_alunos existentes
     notifications: [],
     activeSubTab: 'dossies', // 'dossies' | 'notificacoes' | 'monitoramento' | 'config'
+    dossiesStatusFilter: '',
     monitorFilters: {
       semestre: '',
       etapa: '',
@@ -418,24 +419,24 @@
         </div>
       </div>
 
-      <!-- KPIs -->
+      <!-- KPIs (clicáveis para filtrar a tabela) -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <button type="button" onclick="window.DocsEngine.filterByKpi('')" class="text-left bg-white hover:bg-slate-50 rounded-2xl border p-4 shadow-xs transition cursor-pointer ${state.activeSubTab === 'dossies' && !state.dossiesStatusFilter ? 'border-slate-900 ring-2 ring-slate-900/20' : 'border-slate-200'}" title="Mostrar todos os catequizandos no escopo">
           <div class="text-xs font-semibold text-slate-500">Total no Escopo</div>
           <div class="text-2xl font-extrabold text-slate-900 mt-1">${total}</div>
-        </div>
-        <div class="bg-amber-50 rounded-2xl border border-amber-200 p-4 shadow-xs">
+        </button>
+        <button type="button" onclick="window.DocsEngine.filterByKpi('pendente')" class="text-left bg-amber-50 hover:bg-amber-100/80 rounded-2xl border p-4 shadow-xs transition cursor-pointer ${state.activeSubTab === 'dossies' && state.dossiesStatusFilter === 'pendente' ? 'border-amber-600 ring-2 ring-amber-500/30' : 'border-amber-200'}" title="Filtrar catequizandos com pendências">
           <div class="text-xs font-semibold text-amber-800">Com Pendências</div>
           <div class="text-2xl font-extrabold text-amber-900 mt-1">${comPendencia}</div>
-        </div>
-        <div class="bg-blue-50 rounded-2xl border border-blue-200 p-4 shadow-xs">
+        </button>
+        <button type="button" onclick="window.DocsEngine.filterByKpi('conferencia')" class="text-left bg-blue-50 hover:bg-blue-100/80 rounded-2xl border p-4 shadow-xs transition cursor-pointer ${state.activeSubTab === 'dossies' && state.dossiesStatusFilter === 'conferencia' ? 'border-blue-600 ring-2 ring-blue-500/30' : 'border-blue-200'}" title="Filtrar catequizandos aguardando conferência">
           <div class="text-xs font-semibold text-blue-800">Aguardando Conferência</div>
           <div class="text-2xl font-extrabold text-blue-900 mt-1">${aguardandoConf}</div>
-        </div>
-        <div class="bg-emerald-50 rounded-2xl border border-emerald-200 p-4 shadow-xs">
+        </button>
+        <button type="button" onclick="window.DocsEngine.filterByKpi('completo')" class="text-left bg-emerald-50 hover:bg-emerald-100/80 rounded-2xl border p-4 shadow-xs transition cursor-pointer ${state.activeSubTab === 'dossies' && state.dossiesStatusFilter === 'completo' ? 'border-emerald-600 ring-2 ring-emerald-500/30' : 'border-emerald-200'}" title="Filtrar catequizandos com documentação completa">
           <div class="text-xs font-semibold text-emerald-800">Documentação Completa</div>
           <div class="text-2xl font-extrabold text-emerald-900 mt-1">${completos}</div>
-        </div>
+        </button>
       </div>
 
       <!-- SUB-ABAS -->
@@ -490,12 +491,12 @@
             ${etapas.map(e => `<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join('')}
           </select>
           <select id="docs-filter-status" onchange="window.DocsEngine.applyTableFilters()" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
-            <option value="">Todos os status</option>
-            <option value="pendente">⚠️ Com pendências</option>
-            <option value="conferencia">🔵 Aguardando conferência</option>
-            <option value="completo">✅ Completos / Aprovados</option>
-            <option value="espera">⏳ Lista de Espera</option>
-            <option value="cancelada">🚫 Canceladas</option>
+            <option value="" ${!state.dossiesStatusFilter ? 'selected' : ''}>Todos os status</option>
+            <option value="pendente" ${state.dossiesStatusFilter === 'pendente' ? 'selected' : ''}>⚠️ Com pendências</option>
+            <option value="conferencia" ${state.dossiesStatusFilter === 'conferencia' ? 'selected' : ''}>🔵 Aguardando conferência</option>
+            <option value="completo" ${state.dossiesStatusFilter === 'completo' ? 'selected' : ''}>✅ Completos / Aprovados</option>
+            <option value="espera" ${state.dossiesStatusFilter === 'espera' ? 'selected' : ''}>⏳ Lista de Espera</option>
+            <option value="cancelada" ${state.dossiesStatusFilter === 'cancelada' ? 'selected' : ''}>🚫 Canceladas</option>
           </select>
         </div>
 
@@ -524,7 +525,9 @@
 
     const q = normalizeStr((document.getElementById('docs-filter-search') || {}).value || '');
     const etapaF = (document.getElementById('docs-filter-etapa') || {}).value || '';
-    const statusF = (document.getElementById('docs-filter-status') || {}).value || '';
+    const statusSel = document.getElementById('docs-filter-status');
+    const statusF = statusSel ? statusSel.value : (state.dossiesStatusFilter || '');
+    state.dossiesStatusFilter = statusF;
     const canManage = canViewAndManageDocuments();
 
     const filtered = state.mergedRows.filter(r => {
@@ -565,7 +568,7 @@
           </td>
           <td class="py-2.5 px-2">
             <div class="font-semibold text-slate-800">${escapeHtml(r.etapa)}</div>
-            <div class="text-[11px] ${r.listaEspera ? 'text-amber-700 font-bold' : 'text-slate-500'}">${escapeHtml(r.turma)}</div>
+            <div class="text-[11px] ${(r.listaEspera || r.alocacaoPendente || String(r.turmaKey || '').includes('__HORARIO__')) ? 'text-amber-700 font-bold' : 'text-slate-500'}">${escapeHtml(r.turma)}${(r.alocacaoPendente || String(r.turmaKey || '').includes('__HORARIO__')) && !r.listaEspera ? ' • Sem turma' : ''}</div>
           </td>
           ${cells}
           <td class="py-2.5 pl-3 text-right">
@@ -1661,6 +1664,164 @@
       URL.revokeObjectURL(state.currentViewerBlobUrl);
       state.currentViewerBlobUrl = null;
     }
+    if (state.viewerState && state.viewerState.cleanup) {
+      try { state.viewerState.cleanup(); } catch (_) {}
+    }
+    state.viewerState = null;
+  }
+
+  function setupViewerPanZoom(viewportEl, stageEl, controls) {
+    const pz = {
+      scale: 1,
+      minScale: 0.5,
+      maxScale: 5,
+      x: 0,
+      y: 0,
+      rotate: 0,
+      isDragging: false,
+      startX: 0,
+      startY: 0,
+      startPanX: 0,
+      startPanY: 0,
+      pointers: new Map(),
+      pinchStartDist: 0,
+      pinchStartScale: 1
+    };
+
+    function applyTransform() {
+      stageEl.style.transform = `translate(${pz.x}px, ${pz.y}px) scale(${pz.scale}) rotate(${pz.rotate}deg)`;
+      if (controls.zoomLabel) {
+        controls.zoomLabel.textContent = `${Math.round(pz.scale * 100)}%`;
+      }
+      viewportEl.style.cursor = pz.isDragging ? 'grabbing' : (pz.scale > 1.01 ? 'grab' : 'zoom-in');
+    }
+
+    function setScale(nextScale, pivotClientX, pivotClientY) {
+      const clamped = Math.max(pz.minScale, Math.min(pz.maxScale, Math.round(nextScale * 100) / 100));
+      if (pivotClientX !== undefined && pivotClientY !== undefined && pz.scale > 0) {
+        const rect = viewportEl.getBoundingClientRect();
+        const cx = pivotClientX - (rect.left + rect.width / 2);
+        const cy = pivotClientY - (rect.top + rect.height / 2);
+        const ratio = clamped / pz.scale;
+        pz.x = cx - (cx - pz.x) * ratio;
+        pz.y = cy - (cy - pz.y) * ratio;
+      }
+      pz.scale = clamped;
+      if (Math.abs(pz.scale - 1) < 0.02 && !pz.isDragging) {
+        pz.x = 0;
+        pz.y = 0;
+      }
+      applyTransform();
+    }
+
+    function resetView() {
+      pz.scale = 1;
+      pz.x = 0;
+      pz.y = 0;
+      pz.rotate = 0;
+      applyTransform();
+    }
+
+    function rotate90() {
+      pz.rotate = (pz.rotate + 90) % 360;
+      applyTransform();
+    }
+
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      pz.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (viewportEl.setPointerCapture) {
+        try { viewportEl.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      if (pz.pointers.size === 2) {
+        pz.isDragging = false;
+        const pts = Array.from(pz.pointers.values());
+        pz.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        pz.pinchStartScale = pz.scale;
+        return;
+      }
+      pz.isDragging = true;
+      pz.startX = e.clientX;
+      pz.startY = e.clientY;
+      pz.startPanX = pz.x;
+      pz.startPanY = pz.y;
+      viewportEl.style.cursor = 'grabbing';
+    };
+
+    const onPointerMove = (e) => {
+      if (!pz.pointers.has(e.pointerId)) return;
+      pz.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pz.pointers.size === 2) {
+        const pts = Array.from(pz.pointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        if (pz.pinchStartDist > 10) {
+          setScale(pz.pinchStartScale * (dist / pz.pinchStartDist), midX, midY);
+        }
+        return;
+      }
+      if (!pz.isDragging) return;
+      pz.x = pz.startPanX + (e.clientX - pz.startX);
+      pz.y = pz.startPanY + (e.clientY - pz.startY);
+      applyTransform();
+    };
+
+    const onPointerUp = (e) => {
+      pz.pointers.delete(e.pointerId);
+      if (pz.pointers.size === 0) {
+        pz.isDragging = false;
+        applyTransform();
+      }
+    };
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      setScale(pz.scale * factor, e.clientX, e.clientY);
+    };
+
+    const onDblClick = (e) => {
+      e.preventDefault();
+      if (pz.scale > 1.15) {
+        pz.scale = 1;
+        pz.x = 0;
+        pz.y = 0;
+        applyTransform();
+      } else {
+        setScale(2, e.clientX, e.clientY);
+      }
+    };
+
+    viewportEl.addEventListener('pointerdown', onPointerDown);
+    viewportEl.addEventListener('pointermove', onPointerMove);
+    viewportEl.addEventListener('pointerup', onPointerUp);
+    viewportEl.addEventListener('pointercancel', onPointerUp);
+    viewportEl.addEventListener('wheel', onWheel, { passive: false });
+    viewportEl.addEventListener('dblclick', onDblClick);
+
+    const onZoomIn = () => setScale(pz.scale * 1.25);
+    const onZoomOut = () => setScale(pz.scale / 1.25);
+
+    if (controls.zoomInBtn) controls.zoomInBtn.addEventListener('click', onZoomIn);
+    if (controls.zoomOutBtn) controls.zoomOutBtn.addEventListener('click', onZoomOut);
+    if (controls.zoomResetBtn) controls.zoomResetBtn.addEventListener('click', resetView);
+    if (controls.zoomLabel) controls.zoomLabel.addEventListener('click', resetView);
+    if (controls.rotateBtn) controls.rotateBtn.addEventListener('click', rotate90);
+
+    applyTransform();
+
+    return {
+      resetView,
+      cleanup: () => {
+        viewportEl.removeEventListener('pointerdown', onPointerDown);
+        viewportEl.removeEventListener('pointermove', onPointerMove);
+        viewportEl.removeEventListener('pointerup', onPointerUp);
+        viewportEl.removeEventListener('pointercancel', onPointerUp);
+        viewportEl.removeEventListener('wheel', onWheel);
+        viewportEl.removeEventListener('dblclick', onDblClick);
+      }
+    };
   }
 
   function ensureDossieModalDom() {
@@ -1710,8 +1871,10 @@
 
     const col = document.getElementById('dossie-docs-col');
     const docs = row.documentos || {};
+    const questionnaireHtml = buildQuestionnaireSummaryHtml(row);
+    const allocationHtml = buildTurmaAllocationHtml(row);
 
-    col.innerHTML = DOC_TYPES.map(dt => {
+    col.innerHTML = questionnaireHtml + allocationHtml + DOC_TYPES.map(dt => {
       const d = docs[dt.key] || { obrigatorio: false, status: 'nao_aplicavel' };
       const isNA = !docs[dt.key];
       const stInfo = {
@@ -1759,6 +1922,116 @@
         </div>
       `;
     }).join('');
+  }
+
+  function calcAgeYears(birthStr) {
+    if (!birthStr) return null;
+    const d = new Date(birthStr.includes('T') ? birthStr : `${birthStr}T12:00:00`);
+    if (isNaN(d.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - d.getFullYear();
+    const m = today.getMonth() - d.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--;
+    return age;
+  }
+
+  function formatBirthBr(birthStr) {
+    if (!birthStr) return '';
+    const m = String(birthStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    return birthStr;
+  }
+
+  function buildQuestionnaireSummaryHtml(row) {
+    const isPortal = row.source === 'portal_publico';
+    const age = calcAgeYears(row.dataNascimento);
+    const birthLabel = row.dataNascimento
+      ? `${formatBirthBr(row.dataNascimento)}${age !== null ? ` (${age} anos)` : ''}`
+      : '';
+
+    const item = (label, val, highlight) => {
+      if (!val) return '';
+      return `
+        <div class="text-[11px] leading-snug ${highlight ? 'bg-amber-50 border border-amber-200 rounded-lg px-2 py-1' : ''}">
+          <span class="font-semibold text-slate-500">${escapeHtml(label)}:</span>
+          <span class="font-bold text-slate-900">${escapeHtml(String(val))}</span>
+        </div>
+      `;
+    };
+
+    const batizadoVal = row.batizado
+      ? `${row.batizado}${row.batismoQualIgreja ? ` (${row.batismoQualIgreja})` : ''}`
+      : '';
+    const casouAntesVal = row.casouAntesReligioso
+      ? `${row.casouAntesReligioso}${row.casouAntesQualIgreja ? ` (${row.casouAntesQualIgreja})` : ''}`
+      : '';
+    const situacaoAfetivaVal = row.situacaoAfetiva
+      ? `${row.situacaoAfetiva}${row.casamentoOutraIgreja ? ` — ${row.casamentoOutraIgreja}` : ''}`
+      : '';
+    const noivoVal = (row.noivoPrevisao || row.noivoEpvm)
+      ? [row.noivoPrevisao ? `Previsão: ${row.noivoPrevisao}` : '', row.noivoEpvm ? `EPVM: ${row.noivoEpvm}` : ''].filter(Boolean).join(' • ')
+      : '';
+    const moraComVal = row.moraCom
+      ? `${row.moraCom}${row.moraCom === 'Outros' && row.moraComOutros ? ` (${row.moraComOutros})` : ''}`
+      : '';
+    const cpfVal = row.semCpfProprio
+      ? `Sem CPF próprio${row.cpfResponsavel ? ` (Resp.: ${row.cpfResponsavel})` : ''}`
+      : (row.cpf || '');
+    const maeVal = [row.nomeMae, row.telefoneMae].filter(Boolean).join(' • ');
+    const paiVal = [row.nomePai, row.telefonePai].filter(Boolean).join(' • ');
+
+    const sacramentalRows = [
+      item('Batizado(a)', batizadoVal, true),
+      item('1ª Eucaristia', row.primeiraEucaristia, true),
+      item('Crismado(a)', row.crismado, true),
+      item('Estado civil', row.estadoCivil, Boolean(row.estadoCivil && row.estadoCivil !== 'Solteiro(a)')),
+      item('Situação afetiva', situacaoAfetivaVal, Boolean(situacaoAfetivaVal)),
+      item('Noivado', noivoVal, false),
+      item('Casou antes no religioso', casouAntesVal, Boolean(casouAntesVal && casouAntesVal.startsWith('Sim'))),
+      item('Vínculo anterior', row.vinculoAnterior, Boolean(row.vinculoAnterior))
+    ].filter(Boolean).join('');
+
+    const dadosRows = [
+      item('Nascimento', birthLabel),
+      item('Sexo', row.sexo),
+      item('CPF', cpfVal),
+      item('Telefone', row.telefone),
+      item('E-mail', row.email),
+      item('Endereço', [row.endereco, row.cep].filter(Boolean).join(' — ')),
+      item('Dizimista', row.dizimista),
+      item('Mora com', moraComVal),
+      item('Contato preferencial', row.contatoPreferencial),
+      item('Mãe', maeVal),
+      item('Pai', paiVal),
+      item('Observações', row.observacoes, Boolean(row.observacoes))
+    ].filter(Boolean).join('');
+
+    return `
+      <details open class="border border-indigo-200 rounded-2xl bg-indigo-50/60 overflow-hidden">
+        <summary class="px-3.5 py-2.5 cursor-pointer select-none flex items-center justify-between gap-2 bg-indigo-100/70 hover:bg-indigo-100 transition">
+          <span class="text-xs font-bold text-indigo-950">📋 Respostas do Questionário</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isPortal ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}">
+            ${isPortal ? 'Portal Público' : 'Turma Existente'}
+          </span>
+        </summary>
+        <div class="p-3.5 space-y-2.5">
+          ${sacramentalRows
+            ? `<div class="space-y-1.5">
+                <div class="text-[10px] font-black uppercase tracking-wider text-indigo-700">Sacramentos &amp; Estado Civil (base p/ documentos)</div>
+                <div class="grid grid-cols-1 gap-1.5">${sacramentalRows}</div>
+              </div>`
+            : `<div class="text-[11px] text-slate-500 italic">Sem respostas sacramentais registradas para este cadastro.</div>`
+          }
+          ${dadosRows
+            ? `<details class="pt-2 border-t border-indigo-200/70">
+                <summary class="text-[10px] font-bold text-indigo-800 cursor-pointer select-none">Ver demais dados da inscrição</summary>
+                <div class="mt-2 grid grid-cols-1 gap-1">${dadosRows}</div>
+              </details>`
+            : ''
+          }
+        </div>
+      </details>
+    `;
   }
 
   // ==========================================================================
@@ -1812,10 +2085,11 @@
       state.currentViewerBlobUrl = blobUrl;
 
       const isPdf = String(file.mimeType || '').includes('pdf');
+      const usePdfJs = isPdf && typeof pdfjsLib !== 'undefined';
 
       viewer.innerHTML = `
-        <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-700">
-          <div class="min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-700">
+          <div class="min-w-0 flex-1">
             <div class="text-xs font-bold text-white truncate">${escapeHtml(file.fileName)}</div>
             <div class="text-[10px] text-slate-400">${escapeHtml(file.mimeType)} • ${(Number(file.size || 0) / 1024).toFixed(1)} KB</div>
           </div>
@@ -1823,13 +2097,93 @@
             ⬇️ Baixar
           </a>
         </div>
-        <div class="flex-1 bg-slate-950 rounded-2xl overflow-auto flex items-center justify-center min-h-[380px]">
-          ${isPdf
-            ? `<iframe src="${blobUrl}" class="w-full h-[520px] rounded-2xl bg-white" title="${escapeHtml(file.fileName)}"></iframe>`
-            : `<img src="${blobUrl}" alt="${escapeHtml(file.fileName)}" class="max-w-full max-h-[520px] object-contain rounded-xl">`
+
+        ${(!isPdf || usePdfJs) ? `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2">
+            <div class="flex items-center gap-1 bg-slate-800/90 border border-slate-700 rounded-xl px-1.5 py-1">
+              <button type="button" id="dossie-zoom-out" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-white font-bold text-sm cursor-pointer" title="Diminuir zoom (−)">−</button>
+              <button type="button" id="dossie-zoom-label" class="px-2 py-0.5 rounded-lg hover:bg-slate-700 text-[#d4a94f] text-[11px] font-bold min-w-[46px] cursor-pointer" title="Voltar para 100%">100%</button>
+              <button type="button" id="dossie-zoom-in" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-white font-bold text-sm cursor-pointer" title="Aumentar zoom (+)">+</button>
+              <button type="button" id="dossie-zoom-reset" class="px-2 py-1 rounded-lg hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer" title="Ajustar à tela">Ajustar</button>
+              <button type="button" id="dossie-rotate-btn" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer" title="Girar 90°">↻</button>
+            </div>
+            ${usePdfJs ? `
+              <div class="flex items-center gap-1 bg-slate-800/90 border border-slate-700 rounded-xl px-1.5 py-1">
+                <button type="button" id="dossie-pdf-prev" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-white font-bold text-sm cursor-pointer disabled:opacity-40" title="Página anterior">‹</button>
+                <span id="dossie-pdf-page" class="px-2 text-[11px] font-bold text-slate-200 min-w-[54px] text-center">1 / 1</span>
+                <button type="button" id="dossie-pdf-next" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-white font-bold text-sm cursor-pointer disabled:opacity-40" title="Próxima página">›</button>
+              </div>
+            ` : ''}
+            <span class="text-[10px] text-slate-400 hidden sm:inline">Arraste p/ mover • Roda do mouse ou pinça p/ zoom</span>
+          </div>
+        ` : ''}
+
+        <div id="dossie-pz-viewport" class="relative flex-1 bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center min-h-[380px] h-[520px] select-none" style="touch-action:none;">
+          ${isPdf && !usePdfJs
+            ? `<iframe src="${blobUrl}" class="w-full h-full rounded-2xl bg-white" title="${escapeHtml(file.fileName)}"></iframe>`
+            : `<div id="dossie-pz-stage" class="flex items-center justify-center w-full h-full" style="transform-origin:center center;will-change:transform;">
+                ${usePdfJs
+                  ? `<canvas id="dossie-pdf-canvas" class="max-w-full max-h-full bg-white rounded-lg shadow-lg pointer-events-none"></canvas>`
+                  : `<img src="${blobUrl}" alt="${escapeHtml(file.fileName)}" draggable="false" class="max-w-full max-h-full object-contain rounded-xl shadow-lg pointer-events-none">`
+                }
+              </div>`
           }
         </div>
       `;
+
+      if (!isPdf || usePdfJs) {
+        const viewportEl = document.getElementById('dossie-pz-viewport');
+        const stageEl = document.getElementById('dossie-pz-stage');
+        const pzCtrl = setupViewerPanZoom(viewportEl, stageEl, {
+          zoomInBtn: document.getElementById('dossie-zoom-in'),
+          zoomOutBtn: document.getElementById('dossie-zoom-out'),
+          zoomResetBtn: document.getElementById('dossie-zoom-reset'),
+          zoomLabel: document.getElementById('dossie-zoom-label'),
+          rotateBtn: document.getElementById('dossie-rotate-btn')
+        });
+        state.viewerState = pzCtrl;
+
+        if (usePdfJs) {
+          const pdfBytes = new Uint8Array(byteNums);
+          try {
+            const pdfDoc = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
+            let pageNum = 1;
+            const totalPages = pdfDoc.numPages;
+            const canvasEl = document.getElementById('dossie-pdf-canvas');
+            const pageLabel = document.getElementById('dossie-pdf-page');
+            const prevBtn = document.getElementById('dossie-pdf-prev');
+            const nextBtn = document.getElementById('dossie-pdf-next');
+
+            async function renderPdfPage(num) {
+              if (!canvasEl || !document.body.contains(canvasEl)) return;
+              const page = await pdfDoc.getPage(num);
+              // Renderiza em alta resolução (2x) para manter nitidez no zoom
+              const baseVp = page.getViewport({ scale: 1 });
+              const targetScale = Math.max(1.5, Math.min(2.5, (1200 / baseVp.width)));
+              const vp = page.getViewport({ scale: targetScale });
+              canvasEl.width = vp.width;
+              canvasEl.height = vp.height;
+              const ctx = canvasEl.getContext('2d');
+              await page.render({ canvasContext: ctx, viewport: vp }).promise;
+              if (pageLabel) pageLabel.textContent = `${num} / ${totalPages}`;
+              if (prevBtn) prevBtn.disabled = num <= 1;
+              if (nextBtn) nextBtn.disabled = num >= totalPages;
+            }
+
+            if (prevBtn) prevBtn.addEventListener('click', () => {
+              if (pageNum > 1) { pageNum--; pzCtrl.resetView(); renderPdfPage(pageNum); }
+            });
+            if (nextBtn) nextBtn.addEventListener('click', () => {
+              if (pageNum < totalPages) { pageNum++; pzCtrl.resetView(); renderPdfPage(pageNum); }
+            });
+
+            await renderPdfPage(1);
+          } catch (pdfErr) {
+            // Fallback seguro para iframe nativo caso o PDF.js falhe neste arquivo
+            viewportEl.innerHTML = `<iframe src="${blobUrl}" class="w-full h-full rounded-2xl bg-white" title="${escapeHtml(file.fileName)}"></iframe>`;
+          }
+        }
+      }
 
       if (typeof window.logAuditEvent === 'function') {
         window.logAuditEvent('VIEW_DOCUMENT', row.nome, { docKey, fileId: docObj.fileId, fileName: file.fileName });
@@ -2033,6 +2387,198 @@
       alert('🗑️ Documento excluído com sucesso.');
     } catch (e) {
       alert('❌ Erro ao excluir documento: ' + e.message);
+    }
+  }
+
+  function getCandidateTurmasForStage(etapa, preferredHorario) {
+    const stageObj = (state.config.etapasConfig || []).find(e => e.etapa === etapa);
+    const list = [];
+    if (stageObj && Array.isArray(stageObj.horarios)) {
+      stageObj.horarios.forEach(h => {
+        const hor = h.horario || '';
+        const isPreferred = preferredHorario && normalizeStr(hor) === normalizeStr(preferredHorario);
+        (h.turmas || []).forEach(t => {
+          const key = `${etapa}__${t.turma}`;
+          const v = state.vagasMap[key] || {};
+          list.push({
+            turma: t.turma,
+            sala: t.sala || '',
+            horario: hor,
+            turmaKey: key,
+            ocupadas: Number(v.ocupadas || 0),
+            capacidade: Number(t.capacidade || v.capacidadeTotal || 0),
+            isPreferred
+          });
+        });
+      });
+    }
+    // Ordena priorizando o horário escolhido na inscrição
+    list.sort((a, b) => (b.isPreferred ? 1 : 0) - (a.isPreferred ? 1 : 0) || a.ocupadas - b.ocupadas);
+    return list;
+  }
+
+  function buildTurmaAllocationHtml(row) {
+    if (row.source !== 'portal_publico' || row.statusGeral === 'cancelada') return '';
+    const isUnallocated = Boolean(row.alocacaoPendente) || String(row.turmaKey || '').includes('__HORARIO__') || Boolean(row.listaEspera);
+    const candidates = getCandidateTurmasForStage(row.etapa, row.horario);
+    const semPend = Number(row.pendenciasCount || 0) === 0;
+
+    if (!candidates.length) {
+      return `
+        <div class="border border-slate-200 rounded-2xl p-3 bg-slate-50 text-[11px] text-slate-600">
+          <div class="font-bold text-slate-800">🏫 Alocação em Turma</div>
+          <div class="mt-1">Nenhuma turma configurada para <strong>${escapeHtml(row.etapa)}</strong>. Configure em <em>Configurar Inscrições &amp; Vagas</em>.</div>
+        </div>
+      `;
+    }
+
+    const optionsHtml = candidates.map(c => {
+      const capLabel = c.capacidade > 0 ? `${c.ocupadas}/${c.capacidade}` : `${c.ocupadas} inscritos`;
+      const prefTag = c.isPreferred ? '★ ' : '';
+      const selected = (!isUnallocated && row.turmaKey === c.turmaKey) ? 'selected' : '';
+      return `<option value="${escapeHtml(c.turmaKey)}" data-turma="${escapeHtml(c.turma)}" data-sala="${escapeHtml(c.sala)}" data-horario="${escapeHtml(c.horario)}" ${selected}>${prefTag}${escapeHtml(c.turma)}${c.sala ? ` (${escapeHtml(c.sala)})` : ''} — ${escapeHtml(c.horario)} • ${capLabel}</option>`;
+    }).join('');
+
+    return `
+      <div class="border ${isUnallocated ? 'border-amber-300 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/60'} rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold ${isUnallocated ? 'text-amber-950' : 'text-emerald-950'}">🏫 Alocação em Turma</div>
+            <div class="text-[11px] ${isUnallocated ? 'text-amber-800' : 'text-emerald-800'}">
+              ${isUnallocated
+                ? `Horário escolhido: <strong>${escapeHtml(row.horario || 'Não informado')}</strong> • ${semPend ? 'Sem pendências — pronto para alocar!' : 'Ainda há pendências documentais.'}`
+                : `Turma atual: <strong>${escapeHtml(row.turma)}${row.sala ? ` (${escapeHtml(row.sala)})` : ''}</strong> • ${escapeHtml(row.horario || '')}`
+              }
+            </div>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isUnallocated ? 'bg-amber-200 text-amber-900' : 'bg-emerald-200 text-emerald-900'}">
+            ${isUnallocated ? 'Sem Turma' : 'Alocado'}
+          </span>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <select id="dossie-allocate-turma-select" class="flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#d4a94f]">
+            <option value="">— Selecione uma turma —</option>
+            ${optionsHtml}
+          </select>
+          <button type="button" onclick="window.DocsEngine.allocateToTurma('${escapeHtml(row.id)}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-700 text-white text-[11px] font-bold shrink-0 cursor-pointer">
+            ${isUnallocated ? '✅ Alocar Turma' : '🔄 Mover Turma'}
+          </button>
+        </div>
+        <div class="text-[10px] text-slate-500">★ Indica turmas do mesmo horário escolhido no formulário. A alocação atualiza as vagas e inclui o aluno na lista da turma (merge construtivo).</div>
+      </div>
+    `;
+  }
+
+  async function allocateToTurma(rowIdArg) {
+    if (!canViewAndManageDocuments()) return;
+    const rowId = rowIdArg || state.selectedRowId;
+    const row = state.mergedRows.find(r => r.id === rowId);
+    if (!row || row.source !== 'portal_publico' || row.statusGeral === 'cancelada') return;
+
+    const sel = document.getElementById('dossie-allocate-turma-select');
+    const newTurmaKey = sel ? sel.value : '';
+    if (!newTurmaKey) {
+      alert('Selecione uma turma antes de clicar em Alocar.');
+      return;
+    }
+    const opt = sel.options[sel.selectedIndex];
+    const newTurma = opt.getAttribute('data-turma') || '';
+    const newSala = opt.getAttribute('data-sala') || '';
+    const newHorario = opt.getAttribute('data-horario') || row.horario || '';
+
+    const oldTurmaKey = row.turmaKey || '';
+    const isOldRealTurma = Boolean(oldTurmaKey) && !String(oldTurmaKey).includes('__HORARIO__') && !row.listaEspera;
+
+    if (oldTurmaKey === newTurmaKey && !row.alocacaoPendente && !row.listaEspera) {
+      alert('Este catequizando já está alocado nesta turma.');
+      return;
+    }
+
+    try {
+      const nowIso = new Date().toISOString();
+      const { email } = getAuthContext();
+
+      // 1. Atualiza contadores de vagas em inscricoes_vagas (transação atômica)
+      await window.firebaseDb.runTransaction(async tx => {
+        if (oldTurmaKey && oldTurmaKey !== newTurmaKey && !row.listaEspera) {
+          const oldVagaRef = window.firebaseDb.collection('inscricoes_vagas').doc(oldTurmaKey);
+          const oldSnap = await tx.get(oldVagaRef);
+          if (oldSnap.exists) {
+            const cur = Number((oldSnap.data() || {}).ocupadas || 0);
+            tx.set(oldVagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
+          }
+        }
+        const newVagaRef = window.firebaseDb.collection('inscricoes_vagas').doc(newTurmaKey);
+        const newSnap = await tx.get(newVagaRef);
+        const newCur = newSnap.exists ? Number((newSnap.data() || {}).ocupadas || 0) : 0;
+        tx.set(newVagaRef, {
+          etapa: row.etapa,
+          turma: newTurma,
+          ocupadas: newCur + 1,
+          updatedAt: nowIso
+        }, { merge: true });
+      });
+
+      // 2. Se estava em outra turma real, remove APENAS este aluno da turma antiga
+      if (isOldRealTurma && oldTurmaKey !== newTurmaKey) {
+        const oldTurmaRef = window.firebaseDb.collection('turma_alunos').doc(oldTurmaKey);
+        await window.firebaseDb.runTransaction(async tx => {
+          const tSnap = await tx.get(oldTurmaRef);
+          if (!tSnap.exists) return;
+          const tData = tSnap.data() || {};
+          const alunos = Array.isArray(tData.alunos) ? tData.alunos : [];
+          const filtered = alunos.filter(a => a.inscricaoId !== row.id && a.id !== row.id);
+          if (filtered.length !== alunos.length) {
+            tx.set(oldTurmaRef, { alunos: filtered, updatedAt: nowIso }, { merge: true });
+          }
+        });
+      }
+
+      // 3. Atualiza registro da inscrição pública
+      await window.firebaseDb.collection('inscricoes_publicas').doc(row.id).update({
+        turma: newTurma,
+        sala: newSala,
+        horario: newHorario,
+        turmaKey: newTurmaKey,
+        alocacaoPendente: false,
+        listaEspera: false,
+        mergedIntoTurma: false,
+        alocadoEm: nowIso,
+        alocadoPor: email || 'equipe',
+        updatedAt: nowIso
+      });
+
+      // Atualiza estado local
+      row.turma = newTurma;
+      row.sala = newSala;
+      row.horario = newHorario;
+      row.turmaKey = newTurmaKey;
+      row.alocacaoPendente = false;
+      row.listaEspera = false;
+      row.mergedIntoTurma = false;
+
+      // Sincroniza merge construtivo na nova turma_alunos
+      await loadInscricoes();
+      await syncUnmergedPortalEnrollmentsToTurmaAlunos();
+      await loadVagas();
+      buildMergedRows();
+
+      if (typeof window.logAuditEvent === 'function') {
+        await window.logAuditEvent('ALLOCATE_TURMA', row.nome, {
+          inscricaoId: row.id,
+          de: oldTurmaKey || 'sem_turma',
+          para: newTurmaKey,
+          turma: newTurma,
+          sala: newSala
+        });
+      }
+
+      const refreshed = state.mergedRows.find(r => r.id === row.id) || row;
+      renderDossieModalContent(refreshed);
+      renderMainView();
+      alert(`✅ ${row.nome} alocado(a) com sucesso em ${newTurma}${newSala ? ` (${newSala})` : ''}!`);
+    } catch (e) {
+      alert('❌ Erro ao alocar turma: ' + e.message);
     }
   }
 
@@ -2360,10 +2906,24 @@
       .replace(/'/g, '&#39;');
   }
 
+  function filterByKpi(statusValue) {
+    const next = (state.activeSubTab === 'dossies' && state.dossiesStatusFilter === statusValue && statusValue !== '')
+      ? ''
+      : statusValue;
+    state.dossiesStatusFilter = next;
+    state.activeSubTab = 'dossies';
+    renderMainView();
+    const tbody = document.getElementById('docs-table-tbody');
+    if (tbody) {
+      tbody.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
   window.DocsEngine = {
     init,
     refresh,
     switchSubTab,
+    filterByKpi,
     applyTableFilters,
     setMonitorFilter,
     clearMonitorFilters,
@@ -2377,6 +2937,7 @@
     requestResubmission,
     deleteDocument,
     promoteFromWaitlist,
+    allocateToTurma,
     cancelInscricao,
     markNotificationRead,
     importStagesFromOrganograma,
