@@ -35,7 +35,7 @@ const DOC_TYPES_DEF = [
   { key: 'eucaristia', label: 'Certidão de Primeira Comunhão', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante da Primeira Eucaristia.' },
   { key: 'crisma', label: 'Certidão de Crisma', requiredBase: false, requiredOnSubmit: false, help: 'Comprovante do Sacramento da Crisma.' },
   { key: 'casamento', label: 'Certidão de Casamento Religioso (Igreja Católica)', requiredBase: false, requiredOnSubmit: false, help: '⚠️ NÃO vale certidão de casamento civil nem documento de matrimônio civil com efeito religioso. Precisa ser a Certidão de Casamento Religioso emitida pela Igreja Católica.' },
-  { key: 'pagamento', label: 'Comprovante de Pagamento (PIX — R$ 150,00)', requiredBase: true, requiredOnSubmit: false, help: '⚠️ O nome completo do catequizando DEVE constar na mensagem do PIX. A efetivação da matrícula depende do envio deste comprovante.' }
+  { key: 'pagamento', label: 'Comprovante de Pagamento (PIX — R$ 150,00)', requiredBase: true, requiredOnSubmit: true, help: '⚠️ Obrigatório para concluir a inscrição. O nome completo do catequizando DEVE constar na mensagem do PIX.' }
 ];
 
 function copyPixKey(btnEl) {
@@ -1380,13 +1380,15 @@ async function handleSubmitNovaInscricao(e) {
       return;
     }
 
-    // Valida obrigatoriedade de Identificação e Comprovante de Residência na inscrição
+    // Valida obrigatoriedade de Identificação, Comprovante de Residência e Comprovante de Pagamento (PIX) na inscrição
     const idFileInput = document.getElementById('file-doc-identificacao');
     const resFileInput = document.getElementById('file-doc-residencia');
+    const pagFileInput = document.getElementById('file-doc-pagamento');
     const hasIdFile = Boolean(idFileInput && idFileInput.files && idFileInput.files[0]);
     const hasResFile = Boolean(resFileInput && resFileInput.files && resFileInput.files[0]);
-    if (!hasIdFile || !hasResFile) {
-      showPortalAlert('error', '⚠️ Para concluir a inscrição, é obrigatório anexar o <strong>Documento de Identificação (RG, CNH ou Certidão de Nascimento)</strong> e o <strong>Comprovante de Residência</strong>.');
+    const hasPagFile = Boolean(pagFileInput && pagFileInput.files && pagFileInput.files[0]);
+    if (!hasIdFile || !hasResFile || !hasPagFile) {
+      showPortalAlert('error', '⚠️ Para concluir a inscrição, é obrigatório anexar o <strong>Documento de Identificação (RG, CNH ou Certidão de Nascimento)</strong>, o <strong>Comprovante de Residência</strong> e o <strong>Comprovante de Pagamento (PIX — R$ 150,00)</strong>.');
       return;
     }
 
