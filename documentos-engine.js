@@ -1037,6 +1037,9 @@
               <h4 class="text-sm font-bold text-slate-900">🎯 Vagas Abertas &amp; Distribuição por Etapa, Horário e Turmas</h4>
               <p class="text-[11px] text-slate-500">Contagem ao vivo pelos inscritos confirmados no período (com alerta ⚠️ quando o contador <code>inscricoes_vagas</code> divergir).</p>
             </div>
+            <button type="button" onclick="window.DocsEngine.recalculateVagasCounters()" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-[11px] font-bold cursor-pointer" title="Alinha inscricoes_vagas com as inscrições confirmadas reais (exibe prévia antes de salvar)">
+              🔄 Recalcular Contadores de Vagas
+            </button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -2994,6 +2997,115 @@
     }
   }
 
+  async function recalculateVagasCounters() {
+    if (!isMasterAdmin() || !window.firebaseDb) return;
+    try {
+      await Promise.all([loadInscricoes(), loadVagas()]);
+      const activeSem = state.config.semestreAtivo || '2027-1';
+      const confirmados = state.inscricoes.filter(r =>
+        r.statusGeral !== 'cancelada' &&
+        !r.listaEspera &&
+        (!r.semestre || r.semestre === activeSem)
+      );
+
+      const etapasCfg = Array.isArray(state.config.etapasConfig) ? state.config.etapasConfig : [];
+      const expectedByKey = new Map();
+      const metaByKey = new Map();
+
+      etapasCfg.forEach(et => {
+        if (et.ativa === false) return;
+        (et.horarios || []).forEach(h => {
+          const horKey = buildMonitorHorarioVagaKey(et.etapa, h.horario);
+          expectedByKey.set(horKey, 0);
+          metaByKey.set(horKey, { etapa: et.etapa, horario: h.horario, turma: 'Por Horário (Coordenação)', label: `${et.etapa} • ${h.horario} [horário]` });
+          (h.turmas || []).forEach(t => {
+            const tk = `${et.etapa}__${t.turma}`;
+            expectedByKey.set(tk, 0);
+            metaByKey.set(tk, { etapa: et.etapa, horario: h.horario, turma: t.turma, label: `${et.etapa} • ${t.turma}` });
+          });
+        });
+      });
+
+      confirmados.forEach(r => {
+        const rawKey = r.turmaKey ? String(r.turmaKey) : '';
+        const isHorKey = !rawKey || rawKey.includes('__HORARIO__') || r.alocacaoPendente;
+        const targetKey = isHorKey ? buildMonitorHorarioVagaKey(r.etapa || '', r.horario || '') : rawKey;
+        expectedByKey.set(targetKey, (expectedByKey.get(targetKey) || 0) + 1);
+        if (!metaByKey.has(targetKey)) {
+          metaByKey.set(targetKey, {
+            etapa: r.etapa || '',
+            horario: r.horario || '',
+            turma: r.turma || 'Por Horário (Coordenação)',
+            label: `${r.etapa || 'Sem etapa'} • ${r.turma || r.horario || targetKey}`
+          });
+        }
+      });
+
+      const diffs = [];
+      expectedByKey.forEach((real, key) => {
+        const cur = Number((state.vagasMap[key] && state.vagasMap[key].ocupadas) || 0);
+        if (cur !== real) {
+          diffs.push({ key, cur, real, meta: metaByKey.get(key) });
+        }
+      });
+
+      // Também verifica chaves órfãs já existentes em inscricoes_vagas que não têm inscritos reais
+      Object.keys(state.vagasMap || {}).forEach(key => {
+        if (expectedByKey.has(key)) return;
+        const cur = Number((state.vagasMap[key] && state.vagasMap[key].ocupadas) || 0);
+        if (cur > 0) {
+          diffs.push({
+            key,
+            cur,
+            real: 0,
+            meta: {
+              etapa: (state.vagasMap[key] && state.vagasMap[key].etapa) || '',
+              horario: (state.vagasMap[key] && state.vagasMap[key].horario) || '',
+              turma: (state.vagasMap[key] && state.vagasMap[key].turma) || key,
+              label: key
+            }
+          });
+        }
+      });
+
+      if (!diffs.length) {
+        alert('✅ Todos os contadores de vagas (inscricoes_vagas) já estão 100% alinhados com as inscrições reais do período ' + activeSem + '!');
+        return;
+      }
+
+      const preview = diffs.map(d => `• ${d.meta.label}: ${d.cur} → ${d.real}`).join('\n');
+      const ok = confirm(
+        `Foram encontradas ${diffs.length} divergência(s) nos contadores de vagas do período ${activeSem}:\n\n` +
+        `${preview}\n\n` +
+        `Deseja atualizar APENAS esses contadores em inscricoes_vagas para refletir a contagem real? (Nenhuma inscrição ou turma será alterada.)`
+      );
+      if (!ok) return;
+
+      const nowIso = new Date().toISOString();
+      for (const d of diffs) {
+        await window.firebaseDb.collection('inscricoes_vagas').doc(d.key).set({
+          etapa: d.meta.etapa,
+          horario: d.meta.horario,
+          turma: d.meta.turma,
+          ocupadas: d.real,
+          updatedAt: nowIso
+        }, { merge: true });
+      }
+
+      if (typeof window.logAuditEvent === 'function') {
+        await window.logAuditEvent('RECALC_VAGAS_COUNTERS', activeSem, {
+          alteracoes: diffs.map(d => ({ key: d.key, de: d.cur, para: d.real }))
+        });
+      }
+
+      await loadVagas();
+      renderMainView();
+      alert(`✅ ${diffs.length} contador(es) de vagas recalculado(s) com sucesso!`);
+    } catch (e) {
+      alert('❌ Erro ao recalcular contadores: ' + e.message);
+    }
+  }
+
   window.DocsEngine = {
     init,
     refresh,
@@ -3002,6 +3114,7 @@
     applyTableFilters,
     setMonitorFilter,
     clearMonitorFilters,
+    recalculateVagasCounters,
     saveDriveFolderShortcut,
     exportMonitorCsv,
     openDossieModal,
