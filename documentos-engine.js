@@ -2464,7 +2464,7 @@
             ${isUnallocated ? '✅ Alocar Turma' : '🔄 Mover Turma'}
           </button>
         </div>
-        <div class="text-[10px] text-slate-500">★ Indica turmas do mesmo horário escolhido no formulário. A alocação atualiza as vagas e inclui o aluno na lista da turma (merge construtivo).</div>
+        <div class="text-[10px] text-slate-500">★ Indica turmas do mesmo horário escolhido no formulário. A alocação atualiza as vagas e inclui o catequizando na lista da turma (merge construtivo).</div>
       </div>
     `;
   }
