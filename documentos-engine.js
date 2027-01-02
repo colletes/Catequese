@@ -129,6 +129,7 @@
   async function init() {
     if (!window.firebaseDb) return;
     await Promise.all([loadConfig(), loadInscricoes(), loadVagas(), loadNotifications()]);
+    await autoReconcileVagasCountersOnInit();
     await syncUnmergedPortalEnrollmentsToTurmaAlunos();
     buildMergedRows();
     updateSidebarPendingBadge();
@@ -2779,53 +2780,67 @@
         clearedDocs[k] = Object.assign({}, row.documentos[k], { fileId: '', status: 'cancelado' });
       });
 
-      // 2. Atualiza status em inscricoes_publicas (preserva registro para auditoria LGPD)
-      if (row.source === 'portal_publico') {
-        await window.firebaseDb.collection('inscricoes_publicas').doc(row.id).update({
-          statusGeral: 'cancelada',
-          canceladaEm: nowIso,
-          canceladaPor: email || 'equipe',
-          motivoCancelamento: motivo,
-          pendenciasCount: 0,
-          pendentesKeys: [],
-          documentos: clearedDocs,
-          updatedAt: nowIso
-        });
-      }
+      // 2. Transação atômica ÚNICA: cancela inscrição + libera trava + decrementa vaga + remove de turma_alunos
+      await window.firebaseDb.runTransaction(async tx => {
+        const inscRef = row.source === 'portal_publico'
+          ? window.firebaseDb.collection('inscricoes_publicas').doc(row.id)
+          : null;
+        const inscSnap = inscRef ? await tx.get(inscRef) : null;
+        if (inscSnap && inscSnap.exists && (inscSnap.data() || {}).statusGeral === 'cancelada') {
+          return; // Idempotente: evita decrementar 2x
+        }
 
-      // 3. Libera trava de duplicidade
-      if (row.dedupeKey) {
-        await window.firebaseDb.collection('inscricoes_dedupe').doc(row.dedupeKey).set({
-          exists: false,
-          cancelledAt: nowIso,
-          inscricaoId: row.id
-        }, { merge: true });
-      }
+        const curInsc = (inscSnap && inscSnap.exists) ? (inscSnap.data() || {}) : row;
+        const wasWaitlist = Boolean(curInsc.listaEspera);
+        const activeTurmaKey = curInsc.turmaKey || row.turmaKey || '';
+        const activeDedupeKey = curInsc.dedupeKey || row.dedupeKey || '';
 
-      // 4. Libera vaga em inscricoes_vagas
-      if (!row.listaEspera && row.turmaKey) {
-        const vagaRef = window.firebaseDb.collection('inscricoes_vagas').doc(row.turmaKey);
-        await window.firebaseDb.runTransaction(async tx => {
-          const vSnap = await tx.get(vagaRef);
-          const cur = vSnap.exists ? Number((vSnap.data() || {}).ocupadas || 0) : 0;
-          tx.set(vagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
-        });
+        const vagaRef = (!wasWaitlist && activeTurmaKey)
+          ? window.firebaseDb.collection('inscricoes_vagas').doc(activeTurmaKey)
+          : null;
+        const turmaRef = (!wasWaitlist && activeTurmaKey && !String(activeTurmaKey).includes('__HORARIO__'))
+          ? window.firebaseDb.collection('turma_alunos').doc(activeTurmaKey)
+          : null;
 
-        // 5. Remove apenas este aluno de turma_alunos (preserva todos os demais alunos!)
-        if (!String(row.turmaKey).includes('__HORARIO__')) {
-          const turmaRef = window.firebaseDb.collection('turma_alunos').doc(row.turmaKey);
-          await window.firebaseDb.runTransaction(async tx => {
-            const tSnap = await tx.get(turmaRef);
-            if (!tSnap.exists) return;
-            const tData = tSnap.data() || {};
-            const alunos = Array.isArray(tData.alunos) ? tData.alunos : [];
-            const filteredAlunos = alunos.filter(a => a.inscricaoId !== row.id && a.id !== row.id);
-            if (filteredAlunos.length !== alunos.length) {
-              tx.set(turmaRef, { alunos: filteredAlunos, updatedAt: nowIso }, { merge: true });
-            }
+        // Todas as leituras antes de qualquer escrita
+        const vSnap = vagaRef ? await tx.get(vagaRef) : null;
+        const tSnap = turmaRef ? await tx.get(turmaRef) : null;
+
+        if (inscRef && (!inscSnap || inscSnap.exists)) {
+          tx.update(inscRef, {
+            statusGeral: 'cancelada',
+            canceladaEm: nowIso,
+            canceladaPor: email || 'equipe',
+            motivoCancelamento: motivo,
+            pendenciasCount: 0,
+            pendentesKeys: [],
+            documentos: clearedDocs,
+            updatedAt: nowIso
           });
         }
-      }
+
+        if (activeDedupeKey) {
+          tx.set(window.firebaseDb.collection('inscricoes_dedupe').doc(activeDedupeKey), {
+            exists: false,
+            cancelledAt: nowIso,
+            inscricaoId: row.id
+          }, { merge: true });
+        }
+
+        if (vagaRef) {
+          const cur = (vSnap && vSnap.exists) ? Number((vSnap.data() || {}).ocupadas || 0) : 0;
+          tx.set(vagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
+        }
+
+        if (turmaRef && tSnap && tSnap.exists) {
+          const tData = tSnap.data() || {};
+          const alunos = Array.isArray(tData.alunos) ? tData.alunos : [];
+          const filteredAlunos = alunos.filter(a => a.inscricaoId !== row.id && a.id !== row.id);
+          if (filteredAlunos.length !== alunos.length) {
+            tx.set(turmaRef, { alunos: filteredAlunos, updatedAt: nowIso }, { merge: true });
+          }
+        }
+      });
 
       row.statusGeral = 'cancelada';
       row.pendenciasCount = 0;
@@ -2997,76 +3012,105 @@
     }
   }
 
+  function computeVagasCounterDiffs() {
+    const activeSem = state.config.semestreAtivo || '2027-1';
+    const confirmados = state.inscricoes.filter(r =>
+      r.statusGeral !== 'cancelada' &&
+      !r.listaEspera &&
+      (!r.semestre || r.semestre === activeSem)
+    );
+
+    const etapasCfg = Array.isArray(state.config.etapasConfig) ? state.config.etapasConfig : [];
+    const expectedByKey = new Map();
+    const metaByKey = new Map();
+
+    etapasCfg.forEach(et => {
+      if (et.ativa === false) return;
+      (et.horarios || []).forEach(h => {
+        const horKey = buildMonitorHorarioVagaKey(et.etapa, h.horario);
+        expectedByKey.set(horKey, 0);
+        metaByKey.set(horKey, { etapa: et.etapa, horario: h.horario, turma: 'Por Horário (Coordenação)', label: `${et.etapa} • ${h.horario} [horário]` });
+        (h.turmas || []).forEach(t => {
+          const tk = `${et.etapa}__${t.turma}`;
+          expectedByKey.set(tk, 0);
+          metaByKey.set(tk, { etapa: et.etapa, horario: h.horario, turma: t.turma, label: `${et.etapa} • ${t.turma}` });
+        });
+      });
+    });
+
+    confirmados.forEach(r => {
+      const rawKey = r.turmaKey ? String(r.turmaKey) : '';
+      const isHorKey = !rawKey || rawKey.includes('__HORARIO__') || r.alocacaoPendente;
+      const targetKey = isHorKey ? buildMonitorHorarioVagaKey(r.etapa || '', r.horario || '') : rawKey;
+      expectedByKey.set(targetKey, (expectedByKey.get(targetKey) || 0) + 1);
+      if (!metaByKey.has(targetKey)) {
+        metaByKey.set(targetKey, {
+          etapa: r.etapa || '',
+          horario: r.horario || '',
+          turma: r.turma || 'Por Horário (Coordenação)',
+          label: `${r.etapa || 'Sem etapa'} • ${r.turma || r.horario || targetKey}`
+        });
+      }
+    });
+
+    const diffs = [];
+    expectedByKey.forEach((real, key) => {
+      const cur = Number((state.vagasMap[key] && state.vagasMap[key].ocupadas) || 0);
+      if (cur !== real) {
+        diffs.push({ key, cur, real, meta: metaByKey.get(key) });
+      }
+    });
+
+    Object.keys(state.vagasMap || {}).forEach(key => {
+      if (expectedByKey.has(key)) return;
+      const cur = Number((state.vagasMap[key] && state.vagasMap[key].ocupadas) || 0);
+      if (cur > 0) {
+        diffs.push({
+          key,
+          cur,
+          real: 0,
+          meta: {
+            etapa: (state.vagasMap[key] && state.vagasMap[key].etapa) || '',
+            horario: (state.vagasMap[key] && state.vagasMap[key].horario) || '',
+            turma: (state.vagasMap[key] && state.vagasMap[key].turma) || key,
+            label: key
+          }
+        });
+      }
+    });
+
+    return { activeSem, diffs };
+  }
+
+  // Auto-cura silenciosa de inscricoes_vagas ao abrir o painel autenticado
+  async function autoReconcileVagasCountersOnInit() {
+    if (!canViewAndManageDocuments() || !window.firebaseDb) return;
+    try {
+      const { activeSem, diffs } = computeVagasCounterDiffs();
+      if (!diffs.length) return;
+
+      const nowIso = new Date().toISOString();
+      await Promise.all(diffs.map(d =>
+        window.firebaseDb.collection('inscricoes_vagas').doc(d.key).set({
+          etapa: d.meta.etapa,
+          horario: d.meta.horario,
+          turma: d.meta.turma,
+          ocupadas: d.real,
+          updatedAt: nowIso
+        }, { merge: true })
+      ));
+      await loadVagas();
+      console.info(`[DocsEngine] Auto-cura de inscricoes_vagas (${activeSem}): ${diffs.length} contador(es) ajustado(s).`, diffs);
+    } catch (e) {
+      console.warn('Aviso na auto-cura de inscricoes_vagas:', e);
+    }
+  }
+
   async function recalculateVagasCounters() {
     if (!isMasterAdmin() || !window.firebaseDb) return;
     try {
       await Promise.all([loadInscricoes(), loadVagas()]);
-      const activeSem = state.config.semestreAtivo || '2027-1';
-      const confirmados = state.inscricoes.filter(r =>
-        r.statusGeral !== 'cancelada' &&
-        !r.listaEspera &&
-        (!r.semestre || r.semestre === activeSem)
-      );
-
-      const etapasCfg = Array.isArray(state.config.etapasConfig) ? state.config.etapasConfig : [];
-      const expectedByKey = new Map();
-      const metaByKey = new Map();
-
-      etapasCfg.forEach(et => {
-        if (et.ativa === false) return;
-        (et.horarios || []).forEach(h => {
-          const horKey = buildMonitorHorarioVagaKey(et.etapa, h.horario);
-          expectedByKey.set(horKey, 0);
-          metaByKey.set(horKey, { etapa: et.etapa, horario: h.horario, turma: 'Por Horário (Coordenação)', label: `${et.etapa} • ${h.horario} [horário]` });
-          (h.turmas || []).forEach(t => {
-            const tk = `${et.etapa}__${t.turma}`;
-            expectedByKey.set(tk, 0);
-            metaByKey.set(tk, { etapa: et.etapa, horario: h.horario, turma: t.turma, label: `${et.etapa} • ${t.turma}` });
-          });
-        });
-      });
-
-      confirmados.forEach(r => {
-        const rawKey = r.turmaKey ? String(r.turmaKey) : '';
-        const isHorKey = !rawKey || rawKey.includes('__HORARIO__') || r.alocacaoPendente;
-        const targetKey = isHorKey ? buildMonitorHorarioVagaKey(r.etapa || '', r.horario || '') : rawKey;
-        expectedByKey.set(targetKey, (expectedByKey.get(targetKey) || 0) + 1);
-        if (!metaByKey.has(targetKey)) {
-          metaByKey.set(targetKey, {
-            etapa: r.etapa || '',
-            horario: r.horario || '',
-            turma: r.turma || 'Por Horário (Coordenação)',
-            label: `${r.etapa || 'Sem etapa'} • ${r.turma || r.horario || targetKey}`
-          });
-        }
-      });
-
-      const diffs = [];
-      expectedByKey.forEach((real, key) => {
-        const cur = Number((state.vagasMap[key] && state.vagasMap[key].ocupadas) || 0);
-        if (cur !== real) {
-          diffs.push({ key, cur, real, meta: metaByKey.get(key) });
-        }
-      });
-
-      // Também verifica chaves órfãs já existentes em inscricoes_vagas que não têm inscritos reais
-      Object.keys(state.vagasMap || {}).forEach(key => {
-        if (expectedByKey.has(key)) return;
-        const cur = Number((state.vagasMap[key] && state.vagasMap[key].ocupadas) || 0);
-        if (cur > 0) {
-          diffs.push({
-            key,
-            cur,
-            real: 0,
-            meta: {
-              etapa: (state.vagasMap[key] && state.vagasMap[key].etapa) || '',
-              horario: (state.vagasMap[key] && state.vagasMap[key].horario) || '',
-              turma: (state.vagasMap[key] && state.vagasMap[key].turma) || key,
-              label: key
-            }
-          });
-        }
-      });
+      const { activeSem, diffs } = computeVagasCounterDiffs();
 
       if (!diffs.length) {
         alert('✅ Todos os contadores de vagas (inscricoes_vagas) já estão 100% alinhados com as inscrições reais do período ' + activeSem + '!');

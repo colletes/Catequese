@@ -1416,10 +1416,8 @@ async function handleSubmitNovaInscricao(e) {
       return;
     }
 
-    // 2. Reserva atômica de vaga em transação (evita overbooking na última vaga)
-    const alloc = await reserveBalancedSlotTransaction(etapa, horario);
-
-    // 3. Processa uploads de documentos via Google Apps Script (se anexados)
+    // 2. Processa uploads de documentos via Google Apps Script PRIMEIRO
+    // (evita reservar vaga em inscricoes_vagas antes de concluir os uploads — se a rede cair ou o usuário fechar a aba, nenhuma vaga fantasma é criada)
     const batizado = (document.getElementById('f-batizado') || {}).value || 'Não';
     const eucaristia = (document.getElementById('f-eucaristia') || {}).value || 'Não';
     const crismado = (document.getElementById('f-crismado') || {}).value || 'Não';
@@ -1472,7 +1470,7 @@ async function handleSubmitNovaInscricao(e) {
       }
     }
 
-    // 4. Monta o dossiê completo da inscrição com ID criptograficamente imprevisível
+    // 3. Monta o dossiê base da inscrição com ID criptograficamente imprevisível
     const randSuffix = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
       : (Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10));
@@ -1492,7 +1490,7 @@ async function handleSubmitNovaInscricao(e) {
     const vinculoAnteriorVal = casouAntesVal.startsWith('Sim') ? getCheckedRadioValue('f-vinculo-anterior') : '';
     const batismoQualIgrejaVal = (batizado === 'Sim, em outra Igreja') ? ((document.getElementById('f-batismo-qual-igreja') || {}).value || '').trim() : '';
 
-    const record = {
+    const baseRecord = {
       id: inscricaoId,
       semestre,
       dedupeKey,
@@ -1502,11 +1500,6 @@ async function handleSubmitNovaInscricao(e) {
       termoIvcAceitoEm: nowIso,
       etapa,
       horario,
-      turma: alloc.turma,
-      sala: alloc.sala,
-      turmaKey: alloc.turmaKey || '',
-      alocacaoPendente: Boolean(alloc.alocacaoPendente),
-      listaEspera: Boolean(alloc.listaEspera),
       nome,
       semCpfProprio: semCpf,
       cpf: semCpf ? '' : cpfCat,
@@ -1546,21 +1539,125 @@ async function handleSubmitNovaInscricao(e) {
       updatedAt: nowIso
     };
 
-    // 5. Persiste no Firestore (inscrição + índice familiar por hash de e-mail + trava de duplicidade)
+    // 4. Transação atômica ÚNICA no Firestore: reserva vaga + grava inscrição + índice familiar + trava de duplicidade
+    // (ou grava tudo junto, ou não grava nada — impossível criar vaga fantasma)
     btn.innerHTML = '⏳ Finalizando alocação na sala...';
-    await publicDb.collection('inscricoes_publicas').doc(inscricaoId).set(record);
     const emailHash = await computeEmailHash(email);
-    await publicDb.collection('inscricoes_familias').doc(emailHash).set({
-      inscricaoIds: firebase.firestore.FieldValue.arrayUnion(inscricaoId),
-      updatedAt: nowIso
-    }, { merge: true });
-    await publicDb.collection('inscricoes_dedupe').doc(dedupeKey).set({
-      exists: true,
-      inscricaoId,
-      semestre,
-      emailHint: maskEmail(email),
-      createdAt: nowIso
-    });
+    const stageObj = (portalConfig.etapasConfig || []).find(e => e.etapa === etapa);
+    const slot = stageObj && (stageObj.horarios || []).find(h => h.horario === horario);
+    const totalCap = slot ? getHorarioTotalCapacity(slot) : 0;
+    const horarioKey = buildHorarioVagaKey(etapa, horario);
+    const turmasSlot = (slot && slot.turmas) ? slot.turmas : [];
+
+    let txResult;
+    try {
+      txResult = await publicDb.runTransaction(async tx => {
+        const dedupeRef = publicDb.collection('inscricoes_dedupe').doc(dedupeKey);
+        const inscRef = publicDb.collection('inscricoes_publicas').doc(inscricaoId);
+        const familiaRef = publicDb.collection('inscricoes_familias').doc(emailHash);
+        const horarioRef = publicDb.collection('inscricoes_vagas').doc(horarioKey);
+
+        // Todas as leituras (tx.get) antes de qualquer escrita
+        const dedupeTxSnap = await tx.get(dedupeRef);
+        if (dedupeTxSnap.exists && (dedupeTxSnap.data() || {}).exists !== false) {
+          const dupErr = new Error('DUPLICATE_ENROLLMENT');
+          dupErr.isDuplicateError = true;
+          dupErr.existing = dedupeTxSnap.data() || {};
+          throw dupErr;
+        }
+
+        let txAlloc;
+        let nextHorarioOcc = null;
+
+        if (!slot) {
+          txAlloc = { listaEspera: true, alocacaoPendente: false, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
+        } else {
+          const horarioSnap = await tx.get(horarioRef);
+          const horarioOcc = horarioSnap.exists ? Number((horarioSnap.data() || {}).ocupadas || 0) : 0;
+          let legacyOcc = 0;
+          for (const t of turmasSlot) {
+            const legacyKey = `${etapa}__${t.turma}`;
+            const legacySnap = await tx.get(publicDb.collection('inscricoes_vagas').doc(legacyKey));
+            if (legacySnap.exists) {
+              legacyOcc += Number((legacySnap.data() || {}).ocupadas || 0);
+            }
+          }
+          const totalOcc = horarioOcc + legacyOcc;
+          if (totalOcc >= totalCap) {
+            txAlloc = { listaEspera: true, alocacaoPendente: false, turma: 'Lista de Espera', sala: 'Aguardando vaga', turmaKey: '' };
+          } else {
+            nextHorarioOcc = horarioOcc + 1;
+            txAlloc = {
+              listaEspera: false,
+              alocacaoPendente: true,
+              turma: 'A definir pela Coordenação',
+              sala: 'A definir',
+              catequistas: '',
+              capacidade: totalCap,
+              ocupadas: totalOcc + 1,
+              turmaKey: horarioKey
+            };
+          }
+        }
+
+        const finalRecord = Object.assign({}, baseRecord, {
+          turma: txAlloc.turma,
+          sala: txAlloc.sala,
+          turmaKey: txAlloc.turmaKey || '',
+          alocacaoPendente: Boolean(txAlloc.alocacaoPendente),
+          listaEspera: Boolean(txAlloc.listaEspera)
+        });
+
+        // Escritas atômicas conjuntas
+        if (nextHorarioOcc !== null) {
+          tx.set(horarioRef, {
+            etapa,
+            horario,
+            turma: 'Por Horário (Coordenação)',
+            ocupadas: nextHorarioOcc,
+            capacidadeTotal: totalCap,
+            updatedAt: nowIso
+          }, { merge: true });
+        }
+        tx.set(inscRef, finalRecord);
+        tx.set(familiaRef, {
+          inscricaoIds: firebase.firestore.FieldValue.arrayUnion(inscricaoId),
+          updatedAt: nowIso
+        }, { merge: true });
+        tx.set(dedupeRef, {
+          exists: true,
+          inscricaoId,
+          semestre,
+          emailHint: maskEmail(email),
+          createdAt: nowIso
+        });
+
+        return { alloc: txAlloc, record: finalRecord, nextHorarioOcc };
+      });
+    } catch (txErr) {
+      if (txErr && txErr.isDuplicateError) {
+        const existing = txErr.existing || {};
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        showPortalAlert('warning', `
+          <div class="space-y-2">
+            <p class="font-bold">⚠️ Já existe uma inscrição registrada para este catequizando no semestre ${escapeHtml(semestre)}.</p>
+            <p class="text-xs">Para evitar duplicidade, utilize o acesso de atualização com o e-mail cadastrado (${escapeHtml(existing.emailHint || 'cadastrado na inscrição')}) para editar dados ou enviar documentos pendentes.</p>
+            <button type="button" onclick="goToUpdateWithEmail('${escapeHtml(email)}')" class="mt-1 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+              🔄 Acessar e atualizar minha inscrição →
+            </button>
+          </div>
+        `);
+        return;
+      }
+      throw txErr;
+    }
+
+    const alloc = txResult.alloc;
+    const record = txResult.record;
+    if (txResult.nextHorarioOcc !== null) {
+      turmaCountsMap[horarioKey] = txResult.nextHorarioOcc;
+    }
 
     if (!alloc.listaEspera && !alloc.alocacaoPendente && alloc.turmaKey) {
       // Vaga já reservada atomicamente em reserveBalancedSlotTransaction;
@@ -2049,35 +2146,46 @@ async function handleCancelFamilyInscricao() {
       clearedDocs[k] = Object.assign({}, rec.documentos[k], { fileId: '', status: 'cancelado' });
     });
 
-    await publicDb.collection('inscricoes_publicas').doc(rec.id).update({
-      statusGeral: 'cancelada',
-      canceladaEm: nowIso,
-      canceladaPor: 'familia:' + familySession.email,
-      motivoCancelamento: motivo,
-      pendenciasCount: 0,
-      pendentesKeys: [],
-      documentos: clearedDocs,
-      updatedAt: nowIso
-    });
+    // Transação atômica ÚNICA de cancelamento: marca inscrição cancelada + libera trava + decrementa vaga (idempotente)
+    await publicDb.runTransaction(async tx => {
+      const inscRef = publicDb.collection('inscricoes_publicas').doc(rec.id);
+      const inscSnap = await tx.get(inscRef);
+      if (!inscSnap.exists) return;
+      const curInsc = inscSnap.data() || {};
+      if (curInsc.statusGeral === 'cancelada') return; // Evita decrementar 2x em duplo clique
 
-    // Libera trava de duplicidade para permitir nova inscrição futura
-    if (rec.dedupeKey) {
-      await publicDb.collection('inscricoes_dedupe').doc(rec.dedupeKey).set({
-        exists: false,
-        cancelledAt: nowIso,
-        inscricaoId: rec.id
-      }, { merge: true });
-    }
+      const wasWaitlist = Boolean(curInsc.listaEspera);
+      const activeTurmaKey = curInsc.turmaKey || rec.turmaKey || '';
+      const activeDedupeKey = curInsc.dedupeKey || rec.dedupeKey || '';
+      const vagaRef = (!wasWaitlist && activeTurmaKey)
+        ? publicDb.collection('inscricoes_vagas').doc(activeTurmaKey)
+        : null;
+      const vSnap = vagaRef ? await tx.get(vagaRef) : null;
 
-    // Libera vaga na turma (clamped >= 0 via transação)
-    if (!rec.listaEspera && rec.turmaKey) {
-      const vagaRef = publicDb.collection('inscricoes_vagas').doc(rec.turmaKey);
-      await publicDb.runTransaction(async tx => {
-        const vSnap = await tx.get(vagaRef);
-        const cur = vSnap.exists ? Number((vSnap.data() || {}).ocupadas || 0) : 0;
-        tx.set(vagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
+      tx.update(inscRef, {
+        statusGeral: 'cancelada',
+        canceladaEm: nowIso,
+        canceladaPor: 'familia:' + familySession.email,
+        motivoCancelamento: motivo,
+        pendenciasCount: 0,
+        pendentesKeys: [],
+        documentos: clearedDocs,
+        updatedAt: nowIso
       });
-    }
+
+      if (activeDedupeKey) {
+        tx.set(publicDb.collection('inscricoes_dedupe').doc(activeDedupeKey), {
+          exists: false,
+          cancelledAt: nowIso,
+          inscricaoId: rec.id
+        }, { merge: true });
+      }
+
+      if (vagaRef) {
+        const cur = (vSnap && vSnap.exists) ? Number((vSnap.data() || {}).ocupadas || 0) : 0;
+        tx.set(vagaRef, { ocupadas: Math.max(0, cur - 1), updatedAt: nowIso }, { merge: true });
+      }
+    });
 
     // Emite alerta para a equipe pastoral
     await publicDb.collection('doc_notifications').add({
